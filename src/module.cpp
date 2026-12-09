@@ -59,6 +59,20 @@ constexpr BuiltinEntry kTimeBuiltins[] = {
     entryOpts<"NaT",              0u, 0u, &NaT>(),
 };
 
+constexpr HelpItem kTimeHelp[] = {
+    {"clock", "clock()", "Current local date and time vector"},
+    {"date", "date()", "Current date char vector"},
+    {"now", "now()", "Current serial date number"},
+    {"cputime", "cputime()", "Elapsed CPU seconds"},
+    {"etime", "etime(T2, T1)", "Elapsed time between date vectors"},
+    {"datestr", "datestr(D, [FORMAT])", "Format serial date or datetime as text"},
+    {"datenum", "datenum(S)", "Convert date text/vector to serial date number"},
+    {"datevec", "datevec(D)", "Convert date to [Y M D H MI S] components"},
+    {"datetime", "datetime(...)", "Construct datetime array"},
+    {"duration", "duration(...)", "Construct fixed-length duration"},
+    {"calendarDuration", "calendarDuration(...)", "Construct calendar duration"},
+};
+
 } // namespace
 
 void install(PluginContext &ctx)
@@ -68,6 +82,8 @@ void install(PluginContext &ctx)
     detail::registerDurationClass(ctx);
     detail::registerCalDurClass(ctx);
     detail::registerDatetimeClass(ctx);
+    ctx.registerHelpTopic("timefun", "Time, dates and calendars.",
+                          false, keel::ArrayRef<HelpItem>(kTimeHelp));
 }
 
 } // namespace numkit::time
