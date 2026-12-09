@@ -1,0 +1,368 @@
+// src/datetime_props.cpp
+// datetime properties, component accessors, and conversion methods.
+
+#include "time_internal.hpp"
+
+namespace numkit::time::detail {
+
+namespace {
+
+Value extractSerialValues(const Value &self, keel::f64 (*xform)(keel::f64), keel::Allocator *mr)
+{
+    const keel::usize n = self.objectCount();
+    if (n == 1u) {
+        const auto *p = dtElem(self, 0u);
+        const keel::f64 sd = p ? p->serialDay : keel::kNaN;
+        return Value::scalar(keel::is_finite(sd) ? xform(sd) : sd, mr);
+    }
+    Value out = self.dims().isEmpty()
+                    ? Value::forDims(self.dims(), ValueType::DOUBLE, mr)
+                    : Value::forDimsUninit(self.dims(), ValueType::DOUBLE, mr);
+    for (keel::usize i = 0u; i < n; ++i) {
+        const auto *p = dtElem(self, i);
+        const keel::f64 sd = p ? p->serialDay : keel::kNaN;
+        out.doubleDataMut()[i] = keel::is_finite(sd) ? xform(sd) : sd;
+    }
+    return out;
+}
+
+keel::f64 idSerial(keel::f64 sd) { return sd; }
+keel::f64 toPosix(keel::f64 sd) { return (sd - keel::kSerialDayUnixEpoch) * keel::kSecondsPerDay; }
+keel::f64 toJulian(keel::f64 sd) { return sd + keel::kJulianDateFromSerial; }
+keel::f64 toMJulian(keel::f64 sd) { return sd + keel::kModifiedJulianDateFromSerial; }
+keel::f64 toExcel(keel::f64 sd) { return sd - keel::kExcelSerialOffset; }
+keel::f64 toYyyymmdd(keel::f64 sd)
+{
+    const keel::CivilDateTime c = keel::decompose_serial_day(sd);
+    return keel::as<keel::f64>(c.year * 10000 + c.month * 100 + c.day);
+}
+
+} // namespace
+
+bool hasNonZeroTime(const Value &self)
+{
+    for (keel::usize i = 0u; i < self.objectCount(); ++i) {
+        const auto *p = dtElem(self, i);
+        if (!p)
+            continue;
+        const keel::CivilDateTime c = keel::decompose_serial_day(p->serialDay);
+        if (!c.is_nat && (c.hour != 0 || c.minute != 0 || keel::abs(c.second) > 1e-6))
+            return true;
+    }
+    return false;
+}
+
+Value extractDatetimeComponent(const Value &self, keel::i32 comp, keel::Allocator *mr)
+{
+    const keel::usize n = self.objectCount();
+    auto compOf = [&](keel::f64 sd) -> keel::f64 {
+        const keel::CivilDateTime c = keel::decompose_serial_day(sd);
+        if (c.is_nat)
+            return keel::kNaN;
+        switch (comp) {
+        case 0: return keel::as<keel::f64>(c.year);
+        case 1: return keel::as<keel::f64>(c.month);
+        case 2: return keel::as<keel::f64>(c.day);
+        case 3: return keel::as<keel::f64>(c.hour);
+        case 4: return keel::as<keel::f64>(c.minute);
+        case 5: return c.second;
+        case 6: return keel::as<keel::f64>((c.month - 1) / 3 + 1);
+        default: return 0.0;
+        }
+    };
+    if (n == 1u) {
+        const auto *p = dtElem(self, 0u);
+        return Value::scalar(compOf(p ? p->serialDay : keel::kNaN), mr);
+    }
+    Value out = self.dims().isEmpty()
+                    ? Value::forDims(self.dims(), ValueType::DOUBLE, mr)
+                    : Value::forDimsUninit(self.dims(), ValueType::DOUBLE, mr);
+    keel::f64 *dst = out.doubleDataMut();
+    for (keel::usize i = 0u; i < n; ++i) {
+        const auto *p = dtElem(self, i);
+        dst[i] = compOf(p ? p->serialDay : keel::kNaN);
+    }
+    return out;
+}
+
+void mutateDatetimeComponent(Value &self, keel::i32 comp, const Value &val)
+{
+    const keel::usize n = self.objectCount();
+    const keel::usize nv = val.numel();
+    if (nv != 1u && nv != n)
+        throw Error("numkit:datetime:SizeMismatch: Assigned value must be a scalar or match the datetime array size.");
+    keel::ArenaTemp scratch = keel::get_scratch();
+    const bool isScal = (nv == 1u);
+    const keel::f64 scalarVal = isScal ? val.toScalar() : 0.0;
+    const keel::ArrayRef<keel::f64> vv = isScal ? keel::ArrayRef<keel::f64>{} : val.viewDouble(scratch);
+    for (keel::usize i = 0u; i < n; ++i) {
+        auto *p = dtElemMut(self, i);
+        if (!p)
+            continue;
+        const keel::f64 v = isScal ? scalarVal : vv[i];
+        const keel::CivilDateTime c = keel::decompose_serial_day(p->serialDay);
+        keel::f64 y = keel::as<keel::f64>(c.year);
+        keel::f64 m = keel::as<keel::f64>(c.month);
+        keel::f64 d = keel::as<keel::f64>(c.day);
+        keel::f64 h = keel::as<keel::f64>(c.hour);
+        keel::f64 mi = keel::as<keel::f64>(c.minute);
+        keel::f64 s = c.second;
+        switch (comp) {
+        case 0: y = v; break;
+        case 1: m = v; break;
+        case 2: d = v; break;
+        case 3: h = v; break;
+        case 4: mi = v; break;
+        case 5: s = v; break;
+        default: break;
+        }
+        p->serialDay = keel::compose_serial_day(y, m, d, h, mi, s);
+    }
+}
+
+Value formatDatetimeCharMatrix(const Value &self, keel::StringRef overrideFmt, keel::Allocator *mr)
+{
+    const keel::usize n = self.objectCount();
+    const bool anyTime = hasNonZeroTime(self);
+    if (n <= 1u) {
+        const auto *p = dtElem(self, 0u);
+        const keel::StringRef f = !overrideFmt.empty() ? overrideFmt
+                                                       : (p ? p->format.as_ref() : keel::StringRef(""));
+        return Value::fromString(
+            formatDateTimeElem(p ? p->serialDay : keel::kNaN, f, anyTime, mr).as_ref(), mr);
+    }
+    keel::Array<keel::String> rows(mr);
+    rows.reserve(n);
+    keel::usize maxW = 0u;
+    for (keel::usize i = 0u; i < n; ++i) {
+        const auto *p = dtElem(self, i);
+        const keel::StringRef f = !overrideFmt.empty() ? overrideFmt
+                                                       : (p ? p->format.as_ref() : keel::StringRef(""));
+        keel::String row = formatDateTimeElem(p ? p->serialDay : keel::kNaN, f, anyTime, mr);
+        maxW = keel::max(maxW, row.size());
+        rows.push_back(keel::move(row));
+    }
+    Value cm = Value::matrix(n, maxW, ValueType::CHAR, mr);
+    char *dst = cm.charDataMut();
+    keel::fill(dst, dst + n * maxW, ' ');
+    for (keel::usize r = 0u; r < n; ++r)
+        for (keel::usize c = 0u; c < rows[r].size(); ++c)
+            dst[c * n + r] = rows[r][c];
+    return cm;
+}
+
+void attachDatetimeCtorAndProps(BuiltinClass &dt, keel::Allocator *clsAlloc)
+{
+    for (const char *pn : {"Format", "TimeZone", "Year", "Month", "Day", "Hour", "Minute", "Second"})
+        dt.propNames.push_back(keel::String(pn, clsAlloc));
+
+    dt.construct = [](keel::ArrayRef<Value> args, CallContext &c) -> Value {
+        return datetime(args, allocOf(c));
+    };
+
+    dt.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &c) -> bool {
+        auto *mr = allocOf(c);
+        if (name == "Year")   { out = extractDatetimeComponent(self, 0, mr); return true; }
+        if (name == "Month")  { out = extractDatetimeComponent(self, 1, mr); return true; }
+        if (name == "Day")    { out = extractDatetimeComponent(self, 2, mr); return true; }
+        if (name == "Hour")   { out = extractDatetimeComponent(self, 3, mr); return true; }
+        if (name == "Minute") { out = extractDatetimeComponent(self, 4, mr); return true; }
+        if (name == "Second") { out = extractDatetimeComponent(self, 5, mr); return true; }
+        if (name == "Format") {
+            const auto *p = dtElem(self, 0u);
+            const keel::StringRef f = (p && !p->format.empty()) ? p->format.as_ref() : keel::StringRef("dd-MMM-uuuu");
+            out = Value::fromString(f, mr);
+            return true;
+        }
+        if (name == "TimeZone") {
+            const auto *p = dtElem(self, 0u);
+            out = Value::fromString(p ? p->timeZone.as_ref() : keel::StringRef(""), mr);
+            return true;
+        }
+        return false;
+    };
+
+    dt.propSet = [](Value &self, keel::StringRef name, const Value &val, CallContext &) -> bool {
+        if (name == "Year")   { mutateDatetimeComponent(self, 0, val); return true; }
+        if (name == "Month")  { mutateDatetimeComponent(self, 1, val); return true; }
+        if (name == "Day")    { mutateDatetimeComponent(self, 2, val); return true; }
+        if (name == "Hour")   { mutateDatetimeComponent(self, 3, val); return true; }
+        if (name == "Minute") { mutateDatetimeComponent(self, 4, val); return true; }
+        if (name == "Second") { mutateDatetimeComponent(self, 5, val); return true; }
+        if (name == "Format") {
+            const keel::String f = val.toString();
+            for (keel::usize i = 0u; i < self.objectCount(); ++i)
+                if (auto *p = dtElemMut(self, i))
+                    p->format.assign(f.as_ref());
+            return true;
+        }
+        if (name == "TimeZone") {
+            const keel::String tz = val.toString();
+            for (keel::usize i = 0u; i < self.objectCount(); ++i)
+                if (auto *p = dtElemMut(self, i))
+                    p->timeZone.assign(tz.as_ref());
+            return true;
+        }
+        return false;
+    };
+
+    auto addCompMethod = [&](const char *mname, keel::i32 comp) {
+        dt.methods.put(keel::String(mname, clsAlloc),
+                       [comp](Value &self, keel::ArrayRef<Value>, keel::usize,
+                              keel::MutArrayRef<Value> outs, CallContext &c) {
+            outs[0] = extractDatetimeComponent(self, comp, allocOf(c));
+        });
+    };
+    addCompMethod("year", 0);
+    addCompMethod("month", 1);
+    addCompMethod("day", 2);
+    addCompMethod("hour", 3);
+    addCompMethod("minute", 4);
+    addCompMethod("second", 5);
+    addCompMethod("quarter", 6);
+
+    dt.methods.put(keel::String("ymd", clsAlloc),
+                   [](Value &self, keel::ArrayRef<Value>, keel::usize nargout,
+                      keel::MutArrayRef<Value> outs, CallContext &c) {
+        auto *mr = allocOf(c);
+        outs[0] = extractDatetimeComponent(self, 0, mr);
+        if (nargout >= 2u) outs[1] = extractDatetimeComponent(self, 1, mr);
+        if (nargout >= 3u) outs[2] = extractDatetimeComponent(self, 2, mr);
+    });
+    dt.methods.put(keel::String("hms", clsAlloc),
+                   [](Value &self, keel::ArrayRef<Value>, keel::usize nargout,
+                      keel::MutArrayRef<Value> outs, CallContext &c) {
+        auto *mr = allocOf(c);
+        outs[0] = extractDatetimeComponent(self, 3, mr);
+        if (nargout >= 2u) outs[1] = extractDatetimeComponent(self, 4, mr);
+        if (nargout >= 3u) outs[2] = extractDatetimeComponent(self, 5, mr);
+    });
+
+    auto addSerialMethod = [&](const char *mname, keel::f64 (*xform)(keel::f64)) {
+        dt.methods.put(keel::String(mname, clsAlloc),
+                       [xform](Value &self, keel::ArrayRef<Value>, keel::usize,
+                               keel::MutArrayRef<Value> outs, CallContext &c) {
+            outs[0] = extractSerialValues(self, xform, allocOf(c));
+        });
+    };
+    addSerialMethod("datenum", &idSerial);
+    addSerialMethod("posixtime", &toPosix);
+    addSerialMethod("juliandate", &toJulian);
+    addSerialMethod("mjuliandate", &toMJulian);
+    addSerialMethod("exceltime", &toExcel);
+    addSerialMethod("yyyymmdd", &toYyyymmdd);
+
+    dt.methods.put(keel::String("datevec", clsAlloc),
+                   [](Value &self, keel::ArrayRef<Value>, keel::usize nargout,
+                      keel::MutArrayRef<Value> outs, CallContext &c) {
+        auto *mr = allocOf(c);
+        const keel::usize n = self.objectCount();
+        Value dv = Value::matrix(n, 6u, ValueType::DOUBLE, mr);
+        keel::f64 *dst = dv.doubleDataMut();
+        for (keel::usize i = 0u; i < n; ++i) {
+            const auto *p = dtElem(self, i);
+            const keel::CivilDateTime dtVal = keel::decompose_serial_day(p ? p->serialDay : keel::kNaN);
+            if (dtVal.is_nat) {
+                for (keel::usize k = 0u; k < 6u; ++k)
+                    dst[i + k * n] = keel::kNaN;
+            } else {
+                dst[i + 0u * n] = keel::as<keel::f64>(dtVal.year);
+                dst[i + 1u * n] = keel::as<keel::f64>(dtVal.month);
+                dst[i + 2u * n] = keel::as<keel::f64>(dtVal.day);
+                dst[i + 3u * n] = keel::as<keel::f64>(dtVal.hour);
+                dst[i + 4u * n] = keel::as<keel::f64>(dtVal.minute);
+                dst[i + 5u * n] = dtVal.second;
+            }
+        }
+        if (nargout <= 1u) {
+            outs[0] = keel::move(dv);
+        } else {
+            for (keel::usize k = 0u; k < keel::min<keel::usize>(nargout, 6u); ++k) {
+                if (n == 1u) {
+                    outs[k] = Value::scalar(dst[k * n], mr);
+                } else {
+                    Value col = Value::matrix(n, 1u, ValueType::DOUBLE, mr);
+                    for (keel::usize i = 0u; i < n; ++i)
+                        col.doubleDataMut()[i] = dst[i + k * n];
+                    outs[k] = keel::move(col);
+                }
+            }
+        }
+    });
+
+    dt.methods.put(keel::String("char", clsAlloc),
+                   [](Value &self, keel::ArrayRef<Value> args, keel::usize,
+                      keel::MutArrayRef<Value> outs, CallContext &c) {
+        auto *mr = allocOf(c);
+        const keel::String overrideFmt = (!args.empty() && args[0].isText())
+                                             ? args[0].toString(mr)
+                                             : keel::String(mr);
+        outs[0] = formatDatetimeCharMatrix(self, overrideFmt.as_ref(), mr);
+    });
+    dt.methods.put(keel::String("datestr", clsAlloc),
+                   [](Value &self, keel::ArrayRef<Value> args, keel::usize,
+                      keel::MutArrayRef<Value> outs, CallContext &c) {
+        auto *mr = allocOf(c);
+        keel::String f(mr);
+        if (!args.empty() && args[0].isText()) {
+            f = args[0].toString(mr);
+            for (keel::usize i = 0u; i + 1u < f.size(); ++i) {
+                if (f[i] == 'm' && f[i + 1u] == 'm' && (i == 0u || f[i - 1u] != ':')) {
+                    f[i] = 'M'; f[i + 1u] = 'M';
+                    ++i;
+                } else if (i + 3u <= f.size() && f.as_ref().substr(i, 3u) == "mmm") {
+                    f[i] = 'M'; f[i + 1u] = 'M'; f[i + 2u] = 'M';
+                    i = i + 2u;
+                }
+            }
+        }
+        outs[0] = formatDatetimeCharMatrix(self, f.as_ref(), mr);
+    });
+    dt.methods.put(keel::String("string", clsAlloc),
+                   [](Value &self, keel::ArrayRef<Value> args, keel::usize,
+                      keel::MutArrayRef<Value> outs, CallContext &c) {
+        auto *mr = allocOf(c);
+        const keel::usize n = self.objectCount();
+        const bool anyTime = hasNonZeroTime(self);
+        const keel::String overrideFmt = (!args.empty() && args[0].isText())
+                                             ? args[0].toString(mr)
+                                             : keel::String(mr);
+        Value s = Value::stringArray(self.dims().rows(), self.dims().cols(), mr);
+        for (keel::usize i = 0u; i < n; ++i) {
+            const auto *p = dtElem(self, i);
+            const keel::StringRef f = !overrideFmt.empty() ? overrideFmt.as_ref()
+                                                           : (p ? p->format.as_ref() : keel::StringRef(""));
+            s.stringElemSet(i, formatDateTimeElem(p ? p->serialDay : keel::kNaN, f, anyTime, mr));
+        }
+        outs[0] = keel::move(s);
+    });
+    dt.methods.put(keel::String("cellstr", clsAlloc),
+                   [](Value &self, keel::ArrayRef<Value> args, keel::usize,
+                      keel::MutArrayRef<Value> outs, CallContext &c) {
+        auto *mr = allocOf(c);
+        const keel::usize n = self.objectCount();
+        const bool anyTime = hasNonZeroTime(self);
+        const keel::String overrideFmt = (!args.empty() && args[0].isText())
+                                             ? args[0].toString(mr)
+                                             : keel::String(mr);
+        Value cellOut = Value::cell(self.dims().rows(), self.dims().cols(), mr);
+        for (keel::usize i = 0u; i < n; ++i) {
+            const auto *p = dtElem(self, i);
+            const keel::StringRef f = !overrideFmt.empty() ? overrideFmt.as_ref()
+                                                           : (p ? p->format.as_ref() : keel::StringRef(""));
+            cellOut.cellAt(i) = Value::fromString(
+                formatDateTimeElem(p ? p->serialDay : keel::kNaN, f, anyTime, mr).as_ref(), mr);
+        }
+        outs[0] = keel::move(cellOut);
+    });
+
+    auto dtIsNat = [](Value &self, keel::ArrayRef<Value>, keel::usize,
+                      keel::MutArrayRef<Value> outs, CallContext &c) {
+        outs[0] = isnat(self, allocOf(c));
+    };
+    dt.methods.put(keel::String("isnat", clsAlloc), dtIsNat);
+    dt.methods.put(keel::String("isnan", clsAlloc), dtIsNat);
+    dt.methods.put(keel::String("ismissing", clsAlloc), dtIsNat);
+}
+
+} // namespace numkit::time::detail
