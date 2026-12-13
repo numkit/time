@@ -25,7 +25,7 @@ ObjectMethod makeDtCmpOp(keel::i32 mode)
         const Dims d = broadcastDims(lhs, rhs, "relop");
         const keel::usize n = d.numel();
         constexpr keel::f64 kTol = 1e-9 / keel::kSecondsPerDay;
-        (void)kTol;
+        keel::unused(kTol);
         auto cmp1 = [mode](keel::f64 a, keel::f64 b) -> bool {
             if (keel::is_nan(a) || keel::is_nan(b))
                 return mode == 1;

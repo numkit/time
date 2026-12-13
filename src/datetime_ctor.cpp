@@ -120,7 +120,7 @@ keel::f64 parseDateTimeString(keel::StringRef raw, keel::Allocator *mr, keel::St
             char c1 = 0, c2 = 0;
             if (readInt(p, hh) && readChar(p, c1) && readInt(p, mi)) {
                 if (readChar(p, c2))
-                    (void)readDouble(p, sec);
+                    keel::discard(readDouble(p, sec));
             }
         }
         return keel::compose_serial_day(
