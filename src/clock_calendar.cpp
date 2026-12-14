@@ -91,6 +91,9 @@ Value now(keel::Allocator *mr)
 
 Value etime(const Value &t2, const Value &t1, keel::Allocator *mr)
 {
+    if (t2.type() != ValueType::DOUBLE || t1.type() != ValueType::DOUBLE)
+        throw Error("etime: inputs must be double date vectors [Y M D H MI S]",
+                    0, 0, "etime", "", "numkit:etime:notDouble");
     const keel::usize r2 = t2.dims().rows(), c2 = t2.dims().cols();
     const keel::usize r1 = t1.dims().rows(), c1 = t1.dims().cols();
     if (c2 != 6u || c1 != 6u)
@@ -312,6 +315,40 @@ void weekday(const Value &d, const Value &form, const Value &locale,
 
 Value juliandate(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
+    if (x.isObject() && x.objectClassNameRef() == "datetime") {
+        argcheck::checkNargin(1u + opts.size(), 1u, 2u, "juliandate");
+        keel::f64 offset = keel::kJulianDateFromSerial;
+        if (opts.size() == 1u) {
+            if (!opts[0].isText())
+                throw Error("juliandate: kind must be 'juliandate' or 'modifiedjuliandate'",
+                            0, 0, "juliandate", "", "numkit:juliandate:invalidKind");
+            keel::String kind = opts[0].toString();
+            kind.to_ascii_lower_in_place();
+            if (kind == "juliandate")
+                offset = keel::kJulianDateFromSerial;
+            else if (kind == "modifiedjuliandate")
+                offset = keel::kModifiedJulianDateFromSerial;
+            else
+                throw Error("juliandate: invalid kind; expected 'juliandate' or 'modifiedjuliandate'",
+                            0, 0, "juliandate", "", "numkit:juliandate:invalidKind");
+        }
+        const keel::usize n = x.objectCount();
+        if (n == 1u) {
+            const auto *p = detail::dtElem(x, 0u);
+            const keel::f64 sd = p ? p->serialDay : keel::kNaN;
+            return Value::scalar(keel::is_finite(sd) ? (sd + offset) : keel::kNaN, mr);
+        }
+        if (x.isEmpty())
+            return Value::forDims(x.dims(), ValueType::DOUBLE, mr);
+        Value out = Value::forDimsUninit(x.dims(), ValueType::DOUBLE, mr);
+        keel::f64 *o = out.doubleDataMut();
+        for (keel::usize i = 0u; i < n; ++i) {
+            const auto *p = detail::dtElem(x, i);
+            const keel::f64 sd = p ? p->serialDay : keel::kNaN;
+            o[i] = keel::is_finite(sd) ? (sd + offset) : keel::kNaN;
+        }
+        return out;
+    }
     return shiftDateScale(x, opts, keel::kJulianDateFromSerial, "juliandate", mr);
 }
 
@@ -392,32 +429,28 @@ Value calendar(const Value &dOrYear, const Value &month, keel::Allocator *mr)
 
 Value yyyymmdd(const Value &d, keel::Allocator *mr)
 {
-    if (d.isText())
-        throw Error("yyyymmdd: string parsing not supported",
+    if (!d.isObject() || d.objectClassNameRef() != "datetime")
+        throw Error("yyyymmdd: input must be a datetime array",
                     0, 0, "yyyymmdd", "", "numkit:yyyymmdd:invalidInput");
     auto packOne = [](keel::f64 dval) -> keel::f64 {
-        if (dval == 0.0)
-            return 0.0;
-        if (!keel::is_finite(dval))
+        const keel::CivilDateTime c = keel::decompose_serial_day(dval);
+        if (c.is_nat)
             return keel::kNaN;
-        const keel::i64 daysSince1970 =
-            keel::as<keel::i64>(keel::floor(dval)) - keel::as<keel::i64>(keel::kSerialDayUnixEpoch);
-        keel::i64 Y = 0;
-        keel::i32 M = 1, D = 1;
-        keel::civil_from_days(daysSince1970, Y, M, D);
-        return keel::as<keel::f64>(Y * 10000 + M * 100 + D);
+        return keel::as<keel::f64>(c.year * 10000 + c.month * 100 + c.day);
     };
-    const keel::usize N = d.numel();
-    if (N == 1u)
-        return Value::scalar(packOne(d.toScalar()), mr);
+    const keel::usize n = d.objectCount();
+    if (n == 1u) {
+        const auto *p = detail::dtElem(d, 0u);
+        return Value::scalar(packOne(p ? p->serialDay : keel::kNaN), mr);
+    }
     if (d.isEmpty())
         return Value::forDims(d.dims(), ValueType::DOUBLE, mr);
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto dv = d.viewDouble(scratch);
     Value out = Value::forDimsUninit(d.dims(), ValueType::DOUBLE, mr);
     keel::f64 *o = out.doubleDataMut();
-    for (keel::usize i = 0u; i < N; ++i)
-        o[i] = packOne(dv[i]);
+    for (keel::usize i = 0u; i < n; ++i) {
+        const auto *p = detail::dtElem(d, i);
+        o[i] = packOne(p ? p->serialDay : keel::kNaN);
+    }
     return out;
 }
 

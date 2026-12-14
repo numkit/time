@@ -152,7 +152,16 @@ Value datestr(const Value &d, const Value &dateform, const Value &pivotyear, kee
     keel::Array<keel::CivilDateTime> dates(salloc);
     const keel::i32 curCent = resolveCentury(pivotyear);
 
-    if (d.isCell() || (d.isString() && d.numel() > 1u)) {
+    if (d.isObject() && d.objectClassNameRef() == "datetime") {
+        const keel::usize n = d.objectCount();
+        if (n == 0u)
+            return Value::matrix(0u, 0u, ValueType::CHAR, mr);
+        dates.reserve(n);
+        for (keel::usize k = 0u; k < n; ++k) {
+            const auto *p = detail::dtElem(d, k);
+            dates.push_back(keel::decompose_serial_day(p ? p->serialDay : keel::kNaN));
+        }
+    } else if (d.isCell() || (d.isString() && d.numel() > 1u)) {
         const keel::usize n = d.numel();
         dates.reserve(n);
         for (keel::usize i = 0u; i < n; ++i) {

@@ -57,6 +57,19 @@ constexpr BuiltinEntry kTimeBuiltins[] = {
     entryOpts<"calendarDuration", 0u, 0u, &calendarDuration>(),
     entryOpts<"datetime",         0u, 0u, &datetime>(),
     entryOpts<"NaT",              0u, 0u, &NaT>(),
+
+    entry<"year",               &year, 1u>(),
+    entry<"month",              &month, 1u>(),
+    entry<"day",                &day, 1u>(),
+    entry<"hour",               &hour, 1u>(),
+    entry<"minute",             &minute, 1u>(),
+    entry<"second",             &second, 1u>(),
+    entryMulti<"ymd",           1u, 1u, 3u, &ymd>(),
+    entryMulti<"hms",           1u, 1u, 3u, &hms>(),
+};
+
+constexpr BuiltinEntry kDatetimeNsBuiltins[] = {
+    entryOpts<"empty",          0u, 0u, &datetimeEmpty>(),
 };
 
 constexpr HelpItem kTimeHelp[] = {
@@ -82,6 +95,7 @@ void install(PluginContext &ctx)
     detail::registerDurationClass(ctx);
     detail::registerCalDurClass(ctx);
     detail::registerDatetimeClass(ctx);
+    ctx.registerFunctions("datetime", keel::ArrayRef<BuiltinEntry>(kDatetimeNsBuiltins));
     ctx.registerHelpTopic("timefun", "Time, dates and calendars.",
                           false, keel::ArrayRef<HelpItem>(kTimeHelp));
 }

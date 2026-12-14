@@ -263,28 +263,9 @@ void registerDurationClass(PluginContext &ctx)
     });
     dur.methods.put(keel::String("hms", clsAlloc),
                     [](Value &self, keel::ArrayRef<Value>, keel::usize nargout, keel::MutArrayRef<Value> outs, CallContext &c) {
-        auto *mr = allocOf(c);
-        const keel::usize n = self.objectCount();
-        Value h = self.dims().isEmpty() ? Value::forDims(self.dims(), ValueType::DOUBLE, mr)
-                                        : Value::forDimsUninit(self.dims(), ValueType::DOUBLE, mr);
-        Value m = self.dims().isEmpty() ? Value::forDims(self.dims(), ValueType::DOUBLE, mr)
-                                        : Value::forDimsUninit(self.dims(), ValueType::DOUBLE, mr);
-        Value s = self.dims().isEmpty() ? Value::forDims(self.dims(), ValueType::DOUBLE, mr)
-                                        : Value::forDimsUninit(self.dims(), ValueType::DOUBLE, mr);
-        for (keel::usize i = 0u; i < n; ++i) {
-            const keel::f64 sec = durElem(self, i) ? durElem(self, i)->seconds : 0.0;
-            const keel::f64 sign = sec < 0.0 ? -1.0 : 1.0;
-            const keel::f64 a = keel::abs(sec);
-            const keel::f64 hh = keel::floor(a / 3600.0);
-            const keel::f64 mm = keel::floor((a - hh * 3600.0) / 60.0);
-            const keel::f64 ss = a - hh * 3600.0 - mm * 60.0;
-            h.doubleDataMut()[i] = sign * hh;
-            m.doubleDataMut()[i] = sign * mm;
-            s.doubleDataMut()[i] = sign * ss;
-        }
-        outs[0] = (n == 1u) ? Value::scalar(h.doubleData()[0], mr) : keel::move(h);
-        if (nargout >= 2u) outs[1] = (n == 1u) ? Value::scalar(m.doubleData()[0], mr) : keel::move(m);
-        if (nargout >= 3u) outs[2] = (n == 1u) ? Value::scalar(s.doubleData()[0], mr) : keel::move(s);
+        argcheck::checkNargout(nargout, 3u, "hms");
+        const keel::usize nOut = keel::min<keel::usize>(outs.size(), keel::max<keel::usize>(1u, nargout));
+        hms(self, keel::MutArrayRef<Value>(outs.data(), nOut), allocOf(c));
     });
     dur.ops.put(keel::String("uminus", clsAlloc),
                 [](Value &self, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> outs, CallContext &c) {
@@ -350,11 +331,104 @@ void registerDurationClass(PluginContext &ctx)
     ctx.registerClass(keel::move(dur));
 }
 
+keel::f64 parseDurationString(keel::StringRef raw, keel::StringRef inFmt)
+{
+    keel::StringRef trimmed = raw.trim();
+    if (trimmed.empty() || trimmed.equals_ignore_ascii_case("nan"))
+        return keel::kNaN;
+    keel::f64 sign = 1.0;
+    if (trimmed[0u] == '-') {
+        sign = -1.0;
+        trimmed = trimmed.substr(1u).trim();
+    } else if (trimmed[0u] == '+') {
+        trimmed = trimmed.substr(1u).trim();
+    }
+    if (trimmed.empty())
+        throw Error("numkit:duration:ParseError: Invalid empty duration string.");
+
+    keel::StringRef parts[4];
+    keel::usize nParts = 0u;
+    keel::usize start = 0u;
+    for (keel::usize i = 0u; i <= trimmed.size(); ++i) {
+        if (i == trimmed.size() || trimmed[i] == ':') {
+            if (nParts >= 4u)
+                throw Error(keel::format("numkit:duration:ParseError: Unable to parse duration text '{}'.", raw).c_str());
+            parts[nParts++] = trimmed.substr(start, i - start);
+            start = i + 1u;
+        }
+    }
+
+    auto parsePartNonNeg = [&](keel::StringRef tok, bool allowFrac) -> keel::f64 {
+        if (tok.empty())
+            throw Error(keel::format("numkit:duration:ParseError: Unable to parse duration text '{}'.", raw).c_str());
+        bool seenDot = false;
+        for (keel::usize j = 0u; j < tok.size(); ++j) {
+            const char ch = tok[j];
+            if (ch == '.') {
+                if (!allowFrac || seenDot)
+                    throw Error(keel::format("numkit:duration:ParseError: Unable to parse duration text '{}'.", raw).c_str());
+                seenDot = true;
+            } else if (!keel::is_ascii_digit(ch)) {
+                throw Error(keel::format("numkit:duration:ParseError: Unable to parse duration text '{}'.", raw).c_str());
+            }
+        }
+        const auto parsed = keel::parse_f64(tok);
+        if (!parsed.is_ok() || !keel::is_finite(parsed.value()) || parsed.value() < 0.0)
+            throw Error(keel::format("numkit:duration:ParseError: Unable to parse duration text '{}'.", raw).c_str());
+        return parsed.value();
+    };
+
+    if (!inFmt.empty()) {
+        if (inFmt.equals_ignore_ascii_case("dd:hh:mm:ss") || inFmt.starts_with("dd:hh:mm:ss.")) {
+            if (nParts != 4u)
+                throw Error(keel::format("numkit:duration:ParseError: Duration '{}' does not match InputFormat '{}'.", raw, inFmt).c_str());
+            return sign * (parsePartNonNeg(parts[0], false) * keel::kSecondsPerDay
+                           + parsePartNonNeg(parts[1], false) * 3600.0
+                           + parsePartNonNeg(parts[2], false) * 60.0
+                           + parsePartNonNeg(parts[3], true));
+        }
+        if (inFmt.equals_ignore_ascii_case("hh:mm:ss") || inFmt.starts_with("hh:mm:ss.")) {
+            if (nParts != 3u)
+                throw Error(keel::format("numkit:duration:ParseError: Duration '{}' does not match InputFormat '{}'.", raw, inFmt).c_str());
+            return sign * (parsePartNonNeg(parts[0], false) * 3600.0
+                           + parsePartNonNeg(parts[1], false) * 60.0
+                           + parsePartNonNeg(parts[2], true));
+        }
+        if (inFmt.equals_ignore_ascii_case("mm:ss") || inFmt.starts_with("mm:ss.")) {
+            if (nParts != 2u)
+                throw Error(keel::format("numkit:duration:ParseError: Duration '{}' does not match InputFormat '{}'.", raw, inFmt).c_str());
+            return sign * (parsePartNonNeg(parts[0], false) * 60.0
+                           + parsePartNonNeg(parts[1], true));
+        }
+        if (inFmt.equals_ignore_ascii_case("hh:mm")) {
+            if (nParts != 2u)
+                throw Error(keel::format("numkit:duration:ParseError: Duration '{}' does not match InputFormat '{}'.", raw, inFmt).c_str());
+            return sign * (parsePartNonNeg(parts[0], false) * 3600.0
+                           + parsePartNonNeg(parts[1], true) * 60.0);
+        }
+        throw Error(keel::format("numkit:duration:InvalidInputFormat: Unsupported duration InputFormat '{}'.", inFmt).c_str());
+    }
+
+    if (nParts == 3u) {
+        return sign * (parsePartNonNeg(parts[0], false) * 3600.0
+                       + parsePartNonNeg(parts[1], false) * 60.0
+                       + parsePartNonNeg(parts[2], true));
+    }
+    if (nParts == 4u) {
+        return sign * (parsePartNonNeg(parts[0], false) * keel::kSecondsPerDay
+                       + parsePartNonNeg(parts[1], false) * 3600.0
+                       + parsePartNonNeg(parts[2], false) * 60.0
+                       + parsePartNonNeg(parts[3], true));
+    }
+    throw Error(keel::format("numkit:duration:ParseError: Unable to parse duration text '{}'.", raw).c_str());
+}
+
 } // namespace detail
 
 Value duration(keel::ArrayRef<Value> args, keel::Allocator *mr)
 {
     keel::String fmt = keel::String::from("hh:mm:ss", mr);
+    keel::String inFmt(mr);
     keel::usize nPos = args.size();
     while (nPos >= 2u && args[nPos - 2u].isText()) {
         keel::String k = args[nPos - 2u].toString();
@@ -362,12 +436,59 @@ Value duration(keel::ArrayRef<Value> args, keel::Allocator *mr)
         if (k == "format") {
             fmt = args[nPos - 1u].toString();
             nPos -= 2u;
+        } else if (k == "inputformat") {
+            inFmt = args[nPos - 1u].toString();
+            nPos -= 2u;
         } else {
             break;
         }
     }
     if (nPos == 0u)
         return detail::makeDurationScalar(0.0, fmt.as_ref(), mr);
+    if (nPos == 1u && (args[0].isText() || args[0].isCell())) {
+        if (args[0].isChar()) {
+            const keel::usize R = args[0].dims().rows();
+            const keel::usize C = args[0].dims().cols();
+            if (R <= 1u) {
+                const keel::f64 sec = detail::parseDurationString(args[0].toString(), inFmt.as_ref());
+                return detail::makeDurationScalar(sec, fmt.as_ref(), mr);
+            }
+            keel::Array<keel::f64> secs(mr);
+            secs.resize(R);
+            const char *cd = args[0].charData();
+            for (keel::usize r = 0u; r < R; ++r) {
+                keel::String rowStr(mr);
+                rowStr.resize(C, ' ');
+                for (keel::usize c = 0u; c < C; ++c)
+                    rowStr[c] = cd[c * R + r];
+                secs[r] = detail::parseDurationString(rowStr.as_ref(), inFmt.as_ref());
+            }
+            return detail::makeDurationArray(Dims(R, 1u), secs.as_ref(), fmt.as_ref(), mr);
+        }
+        if (args[0].isString()) {
+            const keel::usize n = args[0].numel();
+            keel::Array<keel::f64> secs(mr);
+            secs.resize(n);
+            for (keel::usize i = 0u; i < n; ++i) {
+                secs[i] = args[0].stringIsMissing(i)
+                              ? keel::kNaN
+                              : detail::parseDurationString(args[0].stringElem(i), inFmt.as_ref());
+            }
+            return detail::makeDurationArray(args[0].dims(), secs.as_ref(), fmt.as_ref(), mr);
+        }
+        const keel::usize n = args[0].numel();
+        keel::Array<keel::f64> secs(mr);
+        secs.resize(n);
+        for (keel::usize i = 0u; i < n; ++i) {
+            const Value &elem = args[0].cellAt(i);
+            if (!elem.isText())
+                throw Error("numkit:duration:InvalidCellElement: Cell elements passed to duration must be text.");
+            secs[i] = (elem.isString() && elem.stringIsMissing(0u))
+                          ? keel::kNaN
+                          : detail::parseDurationString(elem.toString(), inFmt.as_ref());
+        }
+        return detail::makeDurationArray(args[0].dims(), secs.as_ref(), fmt.as_ref(), mr);
+    }
     if (nPos == 1u && args[0].isNumeric() && args[0].dims().cols() == 3u) {
         const keel::usize R = args[0].dims().rows();
         keel::Array<keel::f64> secs(mr);

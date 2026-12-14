@@ -3,6 +3,8 @@
 
 #include "time_internal.hpp"
 
+#include <numkit/value/dims_args.hpp>
+
 namespace numkit::time {
 
 namespace detail {
@@ -41,7 +43,7 @@ keel::f64 serialFromCivilDt(const keel::CivilDateTime &c) noexcept
 keel::f64 parseDateTimeString(keel::StringRef raw, keel::Allocator *mr, keel::StringRef explicitFmt)
 {
     const keel::StringRef trimmed = raw.trim();
-    if (trimmed.empty() || trimmed == "NaT")
+    if (trimmed.empty() || trimmed.equals_ignore_ascii_case("nat"))
         return keel::kNaN;
     if (trimmed.equals_ignore_ascii_case("now"))
         return nowSerialDay();
@@ -55,12 +57,13 @@ keel::f64 parseDateTimeString(keel::StringRef raw, keel::Allocator *mr, keel::St
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::i32 curCent = currentCentury();
     if (!explicitFmt.empty()) {
-        if (const auto res = keel::parse_date_string(trimmed, explicitFmt, curCent); res.has_value())
-            return serialFromCivilDt(*res);
         const keel::String legacyFmt = isoFmtToLegacy(explicitFmt, scratch.allocator());
         if (const auto res = keel::parse_date_string(trimmed, legacyFmt.as_ref(), curCent); res.has_value())
             return serialFromCivilDt(*res);
-        return keel::kNaN;
+        if (const auto res = keel::parse_date_string(trimmed, explicitFmt, curCent); res.has_value())
+            return serialFromCivilDt(*res);
+        throw Error(keel::format("numkit:datetime:ParseError: Unable to parse datetime text '{}' using format '{}'.",
+                                 trimmed, explicitFmt).c_str());
     }
 
     if (const auto res = keel::parse_date_string(trimmed, "", curCent); res.has_value())
@@ -127,7 +130,7 @@ keel::f64 parseDateTimeString(keel::StringRef raw, keel::Allocator *mr, keel::St
             keel::as<keel::f64>(y), keel::as<keel::f64>(m), keel::as<keel::f64>(d),
             keel::as<keel::f64>(hh), keel::as<keel::f64>(mi), sec);
     }
-    return keel::kNaN;
+    throw Error(keel::format("numkit:datetime:ParseError: Unable to parse datetime text '{}'.", trimmed).c_str());
 }
 
 } // namespace detail
@@ -232,16 +235,25 @@ Value datetime(keel::ArrayRef<Value> args, keel::Allocator *mr)
             const keel::usize n = args[0].numel();
             keel::Array<keel::f64> sds(mr);
             sds.resize(n);
-            for (keel::usize i = 0u; i < n; ++i)
-                sds[i] = detail::parseDateTimeString(args[0].stringElem(i), mr, inFmt.as_ref());
+            for (keel::usize i = 0u; i < n; ++i) {
+                sds[i] = args[0].stringIsMissing(i)
+                             ? keel::kNaN
+                             : detail::parseDateTimeString(args[0].stringElem(i), mr, inFmt.as_ref());
+            }
             return detail::makeDatetimeArray(args[0].dims(), sds.as_ref(), fmt.as_ref(), tz.as_ref(), mr);
         }
         if (args[0].isCell()) {
             const keel::usize n = args[0].numel();
             keel::Array<keel::f64> sds(mr);
             sds.resize(n);
-            for (keel::usize i = 0u; i < n; ++i)
-                sds[i] = detail::parseDateTimeString(args[0].cellAt(i).toString(), mr, inFmt.as_ref());
+            for (keel::usize i = 0u; i < n; ++i) {
+                const Value &elem = args[0].cellAt(i);
+                if (!elem.isText())
+                    throw Error("numkit:datetime:InvalidCellElement: Cell elements passed to datetime must be text.");
+                sds[i] = (elem.isString() && elem.stringIsMissing(0u))
+                             ? keel::kNaN
+                             : detail::parseDateTimeString(elem.toString(), mr, inFmt.as_ref());
+            }
             return detail::makeDatetimeArray(args[0].dims(), sds.as_ref(), fmt.as_ref(), tz.as_ref(), mr);
         }
     }
@@ -253,17 +265,8 @@ Value datetime(keel::ArrayRef<Value> args, keel::Allocator *mr)
             return detail::makeDatetimeArray(Dims(R, C), keel::ArrayRef<keel::f64>{}, fmt.as_ref(), tz.as_ref(), mr);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const keel::ArrayRef<keel::f64> av = args[0].viewDouble(scratch);
-        if (C != 3u && C != 6u) {
-            if ((C == 1u || R == 1u) && av.size() >= 1u && keel::is_finite(av[0]) && av[0] >= 1.0 && av[0] <= 200000.0) {
-                const keel::usize n = av.size();
-                keel::Array<keel::f64> sds(mr);
-                sds.resize(n);
-                for (keel::usize i = 0u; i < n; ++i)
-                    sds[i] = keel::is_finite(av[i]) ? (av[i] + keel::kExcelSerialOffset) : keel::kNaN;
-                return detail::makeDatetimeArray(args[0].dims(), sds.as_ref(), fmt.as_ref(), tz.as_ref(), mr);
-            }
+        if (C != 3u && C != 6u)
             throw Error("numkit:datetime:InvalidDatevecSize: Numeric matrix input to datetime must have 3 or 6 columns.");
-        }
         keel::Array<keel::f64> sds(mr);
         sds.resize(R);
         for (keel::usize r = 0u; r < R; ++r) {
@@ -366,6 +369,21 @@ Value isnat(const Value &x, keel::Allocator *mr)
         dst[i] = (!p || !keel::is_finite(p->serialDay)) ? 1u : 0u;
     }
     return out;
+}
+
+Value datetimeEmpty(keel::ArrayRef<Value> args, keel::Allocator *mr)
+{
+    Dims d(keel::usize{0u}, keel::usize{0u});
+    if (!args.empty()) {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        keel::Array<keel::usize> dims = parseDimsArgsND(args, "datetime.empty", scratch.allocator());
+        stripTrailingOnes(dims);
+        d = Dims(dims.data(), keel::as<keel::i32>(dims.size()));
+    }
+    if (d.numel() != 0u)
+        throw Error("datetime.empty: at least one dimension must be 0",
+                    0, 0, "datetime.empty", "", "numkit:datetime:emptyNonZero");
+    return detail::makeDatetimeArray(d, keel::ArrayRef<keel::f64>{}, "", "", mr);
 }
 
 } // namespace numkit::time

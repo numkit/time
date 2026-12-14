@@ -67,6 +67,7 @@ add_library(numkit_time STATIC
     src/duration_class.cpp
     src/caldur_class.cpp
     src/datetime_ctor.cpp
+    src/datetime_components.cpp
     src/datetime_props.cpp
     src/datetime_ops.cpp
     src/datetime_set.cpp

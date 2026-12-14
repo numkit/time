@@ -102,10 +102,12 @@ TEST(TimeCppApiTest, WeeknumWeekdayAddtodateEomdayCalendarAndScales)
     EXPECT_DOUBLE_EQ(nkt::weeknum(jan1).toScalar(), 1.0);
     EXPECT_DOUBLE_EQ(nkt::weeknum(jan1, Value::scalar(2.0), Value::scalar(1.0)).toScalar(), 1.0);
 
-    // addtodate: Jan 31 + 1 month -> Feb 28 (non-leap 2026)
+    // addtodate: Jan 31 + 1 month -> Feb 28 (non-leap 2026); yyyymmdd expects datetime
     const Value jan31 = nkt::datenum(Value::fromString("2026-01-31"));
     const Value feb28 = nkt::addtodate(jan31, Value::scalar(1.0), Value::fromString("month"));
-    EXPECT_DOUBLE_EQ(nkt::yyyymmdd(feb28).toScalar(), 20260228.0);
+    const Value feb28Args[3] = {feb28, Value::fromString("ConvertFrom"), Value::fromString("datenum")};
+    const Value feb28Dt = nkt::datetime(keel::ArrayRef<Value>(feb28Args, 3u));
+    EXPECT_DOUBLE_EQ(nkt::yyyymmdd(feb28Dt).toScalar(), 20260228.0);
 
     // eomday: leap vs non-leap
     EXPECT_DOUBLE_EQ(nkt::eomday(Value::scalar(2024.0), Value::scalar(2.0)).toScalar(), 29.0);

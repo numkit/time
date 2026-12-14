@@ -376,6 +376,98 @@ template <keel::usize N> requires (N >= 1u && N <= 6u)
 /// @return    Same-shape `LOGICAL` array (`false` scalar for non-`datetime` inputs).
 [[nodiscard]] NUMKIT_TIME_API Value isnat(const Value &x, keel::Allocator *mr = nullptr);
 
+/// @brief Create an empty `datetime` array with at least one zero-length dimension (`datetime.empty(...)`).
+/// @param args  Zero-length dimension specifiers (default `0 x 0`).
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+/// @return      Empty `datetime` array.
+[[nodiscard]] NUMKIT_TIME_API Value datetimeEmpty(keel::ArrayRef<Value> args = {}, keel::Allocator *mr = nullptr);
+
+/// @brief Extract calendar or ISO year numbers from a date/datetime input (`year(t[, kind])`).
+/// @param t    Input `datetime`, serial date number, or text date.
+/// @param opt  Optional kind (`'iso'` / `'gregorian'`) or explicit parse format for text.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+/// @return     `DOUBLE` array of year numbers.
+[[nodiscard]] NUMKIT_TIME_API Value year(const Value &t, const Value &opt = Value(), keel::Allocator *mr = nullptr);
+
+/// @brief Extract month numbers or names from a date/datetime input (`month(t[, kind])`).
+/// @param t    Input `datetime`, serial date number, or text date.
+/// @param opt  Optional kind (`'monthofyear'` / `'name'` / `'shortname'`) or explicit parse format.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+/// @return     `DOUBLE` array or `CELL` array of month names.
+[[nodiscard]] NUMKIT_TIME_API Value month(const Value &t, const Value &opt = Value(), keel::Allocator *mr = nullptr);
+
+/// @brief Extract day-of-month, day-of-year, or day-of-week from a date/datetime input (`day(t[, kind])`).
+/// @param t    Input `datetime`, serial date number, or text date.
+/// @param opt  Optional kind (`'dayofmonth'`, `'dayofyear'`, `'dayofweek'`, `'iso-dayofweek'`, `'name'`, `'shortname'`) or format.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+/// @return     `DOUBLE` array or `CELL` array of weekday names.
+[[nodiscard]] NUMKIT_TIME_API Value day(const Value &t, const Value &opt = Value(), keel::Allocator *mr = nullptr);
+
+/// @brief Extract hour component from a date/datetime input (`hour(t[, fmt])`).
+/// @param t    Input `datetime`, serial date number, or text date.
+/// @param opt  Optional explicit parse format for text inputs.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+/// @return     `DOUBLE` array of hour numbers (`0..23`).
+[[nodiscard]] NUMKIT_TIME_API Value hour(const Value &t, const Value &opt = Value(), keel::Allocator *mr = nullptr);
+
+/// @brief Extract minute component from a date/datetime input (`minute(t[, fmt])`).
+/// @param t    Input `datetime`, serial date number, or text date.
+/// @param opt  Optional explicit parse format for text inputs.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+/// @return     `DOUBLE` array of minute numbers (`0..59`).
+[[nodiscard]] NUMKIT_TIME_API Value minute(const Value &t, const Value &opt = Value(), keel::Allocator *mr = nullptr);
+
+/// @brief Extract second-of-minute or second-of-day from a date/datetime input (`second(t[, kind])`).
+/// @param t    Input `datetime`, serial date number, or text date.
+/// @param opt  Optional kind (`'secondofminute'` / `'secondofday'`) or explicit parse format.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+/// @return     `DOUBLE` array of seconds.
+[[nodiscard]] NUMKIT_TIME_API Value second(const Value &t, const Value &opt = Value(), keel::Allocator *mr = nullptr);
+
+/// @brief Extract year, month, and day components from a `datetime` array (`[y, m, d] = ymd(t)`).
+/// @param t     Input `datetime` array.
+/// @param outs  Output slice receiving up to 3 `DOUBLE` component arrays.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_TIME_API void ymd(const Value &t, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+
+/// @overload
+/// @param t   Input `datetime` array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+/// @return    Year `DOUBLE` array.
+[[nodiscard]] inline Value ymd(const Value &t, keel::Allocator *mr = nullptr)
+{ Value out; ymd(t, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
+
+/// @brief Typed multi-output @ref ymd returning `[y]` through `[y, m, d]`.
+/// @tparam N  Output arity in `[1, 3]`.
+/// @param t   Input `datetime` array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+/// @return    Structured tuple of `N` `DOUBLE` arrays.
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> ymd(const Value &t, keel::Allocator *mr = nullptr)
+{ Value buf[N]; ymd(t, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf); }
+
+/// @brief Extract hour, minute, and second components from a `datetime` or `duration` array (`[h, m, s] = hms(t)`).
+/// @param t     Input `datetime` or `duration` array.
+/// @param outs  Output slice receiving up to 3 `DOUBLE` component arrays.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_TIME_API void hms(const Value &t, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+
+/// @overload
+/// @param t   Input `datetime` or `duration` array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+/// @return    Hour `DOUBLE` array.
+[[nodiscard]] inline Value hms(const Value &t, keel::Allocator *mr = nullptr)
+{ Value out; hms(t, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
+
+/// @brief Typed multi-output @ref hms returning `[h]` through `[h, m, s]`.
+/// @tparam N  Output arity in `[1, 3]`.
+/// @param t   Input `datetime` or `duration` array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+/// @return    Structured tuple of `N` `DOUBLE` arrays.
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> hms(const Value &t, keel::Allocator *mr = nullptr)
+{ Value buf[N]; hms(t, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf); }
+
 /// @}
 
 } // namespace numkit::time
