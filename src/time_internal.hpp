@@ -76,6 +76,10 @@ inline keel::String formatDateTimeElem(keel::f64 serialDay, keel::StringRef fmt,
 
 // ── Native Payloads ───────────────────────────────────────────────────────────
 
+inline keel::String formatDurationElem(keel::f64 sec, keel::StringRef fmt);
+struct CalDurElemPayload;
+inline keel::String formatCalDurElem(const CalDurElemPayload &cd);
+
 struct DatetimeElemPayload : NativePayload
 {
     keel::f64 serialDay = 0.0;
@@ -99,6 +103,18 @@ struct DatetimeElemPayload : NativePayload
     keel::Arc<NativePayload> fromScalarDouble(keel::f64 v, keel::Allocator *alloc = nullptr) const override
     {
         return keel::make_arc_in<DatetimeElemPayload>(alloc, v, format.as_ref(), timeZone.as_ref(), alloc);
+    }
+
+    keel::usize deepBytes() const noexcept override
+    {
+        return sizeof(keel::f64) + format.size() + timeZone.size();
+    }
+
+    keel::String formatDisplay(keel::Allocator *alloc = nullptr) const override
+    {
+        const bool hasTime = keel::is_finite(serialDay) &&
+                             keel::abs(serialDay - keel::floor(serialDay)) > 1e-9;
+        return formatDateTimeElem(serialDay, format.as_ref(), hasTime, alloc);
     }
 };
 
@@ -124,6 +140,19 @@ struct DurationElemPayload : NativePayload
     {
         return keel::make_arc_in<DurationElemPayload>(alloc, v, format.as_ref(), alloc);
     }
+
+    keel::usize deepBytes() const noexcept override
+    {
+        return sizeof(keel::f64) + format.size();
+    }
+
+    keel::String formatDisplay(keel::Allocator *alloc = nullptr) const override
+    {
+        keel::String s = formatDurationElem(seconds, format.as_ref());
+        if (alloc)
+            return keel::String::from(s.as_ref(), alloc);
+        return s;
+    }
 };
 
 struct CalDurElemPayload : NativePayload
@@ -139,6 +168,19 @@ struct CalDurElemPayload : NativePayload
     keel::Arc<NativePayload> clone(keel::Allocator *alloc = nullptr) const override
     {
         return keel::make_arc_in<CalDurElemPayload>(alloc, *this);
+    }
+
+    keel::usize deepBytes() const noexcept override
+    {
+        return sizeof(keel::i64) * 2u + sizeof(keel::f64);
+    }
+
+    keel::String formatDisplay(keel::Allocator *alloc = nullptr) const override
+    {
+        keel::String s = formatCalDurElem(*this);
+        if (alloc)
+            return keel::String::from(s.as_ref(), alloc);
+        return s;
     }
 };
 
