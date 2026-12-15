@@ -3,6 +3,8 @@
 
 #include "time_internal.hpp"
 #include <numkit/value/object.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::time {
 
@@ -255,10 +257,10 @@ void registerDurationClass(PluginContext &ctx)
                     [](Value &self, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> outs, CallContext &c) {
         auto *mr = allocOf(c);
         const keel::usize n = objects::count(self);
-        Value s = Value::stringArray(self.dims().rows(), self.dims().cols(), mr);
+        Value s = strings::array(self.dims().rows(), self.dims().cols(), mr);
         for (keel::usize i = 0u; i < n; ++i) {
             const auto *p = durElem(self, i);
-            s.stringElemSet(i, p ? formatDurationElem(p->seconds, p->format) : keel::String::from("00:00:00"));
+            strings::elemSet(s, i, p ? formatDurationElem(p->seconds, p->format) : keel::String::from("00:00:00"));
         }
         outs[0] = keel::move(s);
     });
@@ -471,9 +473,9 @@ Value duration(keel::ArrayRef<Value> args, keel::Allocator *mr)
             keel::Array<keel::f64> secs(mr);
             secs.resize(n);
             for (keel::usize i = 0u; i < n; ++i) {
-                secs[i] = args[0].stringIsMissing(i)
+                secs[i] = strings::isMissing(args[0], i)
                               ? keel::kNaN
-                              : detail::parseDurationString(args[0].stringElem(i), inFmt.as_ref());
+                              : detail::parseDurationString(strings::elem(args[0], i), inFmt.as_ref());
             }
             return detail::makeDurationArray(args[0].dims(), secs.as_ref(), fmt.as_ref(), mr);
         }
@@ -481,10 +483,10 @@ Value duration(keel::ArrayRef<Value> args, keel::Allocator *mr)
         keel::Array<keel::f64> secs(mr);
         secs.resize(n);
         for (keel::usize i = 0u; i < n; ++i) {
-            const Value &elem = args[0].cellAt(i);
+            const Value &elem = cells::at(args[0], i);
             if (!elem.isText())
                 throw Error("numkit:duration:InvalidCellElement: Cell elements passed to duration must be text.");
-            secs[i] = (elem.isString() && elem.stringIsMissing(0u))
+            secs[i] = (elem.isString() && strings::isMissing(elem, 0u))
                           ? keel::kNaN
                           : detail::parseDurationString(elem.toString(), inFmt.as_ref());
         }

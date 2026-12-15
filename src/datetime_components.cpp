@@ -3,6 +3,8 @@
 
 #include "time_internal.hpp"
 #include <numkit/value/object.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::time {
 
@@ -66,9 +68,9 @@ bool extractSerialDays(const Value &t, const Value &fmtOpt, const char *fnName,
             const keel::usize n = t.numel();
             outSerials.resize(n);
             for (keel::usize i = 0u; i < n; ++i) {
-                outSerials[i] = t.stringIsMissing(i)
+                outSerials[i] = strings::isMissing(t, i)
                                     ? keel::kNaN
-                                    : detail::parseDateTimeString(t.stringElem(i), alloc, inFmt.as_ref());
+                                    : detail::parseDateTimeString(strings::elem(t, i), alloc, inFmt.as_ref());
             }
             return false;
         }
@@ -76,11 +78,11 @@ bool extractSerialDays(const Value &t, const Value &fmtOpt, const char *fnName,
         const keel::usize n = t.numel();
         outSerials.resize(n);
         for (keel::usize i = 0u; i < n; ++i) {
-            const Value &elem = t.cellAt(i);
+            const Value &elem = cells::at(t, i);
             if (!elem.isText())
                 throw Error(keel::format("{}: cell input elements must be text", fnName).c_str(),
                             0, 0, fnName, "", keel::format("numkit:{}:invalidInput", fnName).c_str());
-            outSerials[i] = (elem.isString() && elem.stringIsMissing(0u))
+            outSerials[i] = (elem.isString() && strings::isMissing(elem, 0u))
                                 ? keel::kNaN
                                 : detail::parseDateTimeString(elem.toString(alloc).as_ref(), alloc, inFmt.as_ref());
         }
@@ -133,23 +135,23 @@ Value buildNameCell(const Dims &d, keel::ArrayRef<keel::f64> serials,
     if (nd >= 4) {
         keel::usize buf[Dims::kMaxRank];
         for (keel::i32 i = 0; i < nd; ++i) buf[i] = d.dim(i);
-        out = Value::cellND(buf, nd, mr);
+        out = cells::createND(buf, nd, mr);
     } else if (nd == 3) {
-        out = Value::cell3D(d.rows(), d.cols(), d.pages(), mr);
+        out = cells::create3D(d.rows(), d.cols(), d.pages(), mr);
     } else {
-        out = Value::cell(d.rows(), d.cols(), mr);
+        out = cells::create(d.rows(), d.cols(), mr);
     }
     for (keel::usize i = 0u; i < serials.size(); ++i) {
         const keel::CivilDateTime c = keel::decompose_serial_day(serials[i]);
         if (c.is_nat) {
-            out.cellAt(i) = Value::fromString("", mr);
+            cells::atMut(out, i) = Value::fromString("", mr);
         } else if (isWeekday) {
             const keel::i32 sun0 = keel::day_of_week_sun0(keel::days_from_civil(c.year, c.month, c.day));
             const keel::StringRef nm = shortName ? keel::weekday_name_short(sun0) : keel::weekday_name_long(sun0);
-            out.cellAt(i) = Value::fromString(nm, mr);
+            cells::atMut(out, i) = Value::fromString(nm, mr);
         } else {
             const keel::StringRef nm = shortName ? keel::month_name_short(c.month) : keel::month_name_long(c.month);
-            out.cellAt(i) = Value::fromString(nm, mr);
+            cells::atMut(out, i) = Value::fromString(nm, mr);
         }
     }
     return out;

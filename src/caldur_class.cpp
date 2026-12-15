@@ -3,6 +3,7 @@
 
 #include "time_internal.hpp"
 #include <numkit/value/object.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::time {
 
@@ -165,10 +166,10 @@ void registerCalDurClass(PluginContext &ctx)
                     [](Value &self, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> outs, CallContext &c) {
         auto *mr = allocOf(c);
         const keel::usize n = objects::count(self);
-        Value s = Value::stringArray(self.dims().rows(), self.dims().cols(), mr);
+        Value s = strings::array(self.dims().rows(), self.dims().cols(), mr);
         for (keel::usize i = 0u; i < n; ++i) {
             const auto *p = calElem(self, i);
-            s.stringElemSet(i, p ? formatCalDurElem(*p) : keel::String::from("0d"));
+            strings::elemSet(s, i, p ? formatCalDurElem(*p) : keel::String::from("0d"));
         }
         outs[0] = keel::move(s);
     });

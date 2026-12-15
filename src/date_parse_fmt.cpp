@@ -3,6 +3,8 @@
 
 #include "time_internal.hpp"
 #include <numkit/value/object.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::time {
 
@@ -39,8 +41,8 @@ Value datenum(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         Value out = Value::matrix(n, 1u, ValueType::DOUBLE, mr);
         keel::f64 *o = out.doubleDataMut();
         for (keel::usize i = 0u; i < n; ++i) {
-            const Value elem = x.isCell() ? x.cellAt(i)
-                                          : Value::fromString(x.stringElem(i), mr);
+            const Value elem = x.isCell() ? cells::at(x, i)
+                                          : Value::fromString(strings::elem(x, i), mr);
             o[i] = datenum(elem, opts, mr).toScalar();
         }
         return out;
@@ -166,8 +168,8 @@ Value datestr(const Value &d, const Value &dateform, const Value &pivotyear, kee
         const keel::usize n = d.numel();
         dates.reserve(n);
         for (keel::usize i = 0u; i < n; ++i) {
-            const keel::String sOwned = d.isCell() ? d.cellAt(i).toString(salloc)
-                                                   : d.stringElem(i, salloc);
+            const keel::String sOwned = d.isCell() ? cells::at(d, i).toString(salloc)
+                                                   : strings::elem(d, i, salloc);
             const auto parsed = keel::parse_date_string(sOwned.as_ref(), "", curCent);
             if (!parsed.has_value())
                 throw Error("datestr: could not parse date string (supported: ISO yyyy-mm-dd and dd-mmm-yyyy forms)",

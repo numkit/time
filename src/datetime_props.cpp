@@ -3,6 +3,8 @@
 
 #include "time_internal.hpp"
 #include <numkit/value/object.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::time::detail {
 
@@ -332,12 +334,12 @@ void attachDatetimeCtorAndProps(BuiltinClass &dt, keel::Allocator *clsAlloc)
         const keel::String overrideFmt = (!args.empty() && args[0].isText())
                                              ? args[0].toString(mr)
                                              : keel::String(mr);
-        Value s = Value::stringArray(self.dims().rows(), self.dims().cols(), mr);
+        Value s = numkit::strings::array(self.dims().rows(), self.dims().cols(), mr);
         for (keel::usize i = 0u; i < n; ++i) {
             const auto *p = dtElem(self, i);
             const keel::StringRef f = !overrideFmt.empty() ? overrideFmt.as_ref()
                                                            : (p ? p->format.as_ref() : keel::StringRef(""));
-            s.stringElemSet(i, formatDateTimeElem(p ? p->serialDay : keel::kNaN, f, anyTime, mr));
+            numkit::strings::elemSet(s, i, formatDateTimeElem(p ? p->serialDay : keel::kNaN, f, anyTime, mr));
         }
         outs[0] = keel::move(s);
     });
@@ -350,12 +352,12 @@ void attachDatetimeCtorAndProps(BuiltinClass &dt, keel::Allocator *clsAlloc)
         const keel::String overrideFmt = (!args.empty() && args[0].isText())
                                              ? args[0].toString(mr)
                                              : keel::String(mr);
-        Value cellOut = Value::cell(self.dims().rows(), self.dims().cols(), mr);
+        Value cellOut = numkit::cells::create(self.dims().rows(), self.dims().cols(), mr);
         for (keel::usize i = 0u; i < n; ++i) {
             const auto *p = dtElem(self, i);
             const keel::StringRef f = !overrideFmt.empty() ? overrideFmt.as_ref()
                                                            : (p ? p->format.as_ref() : keel::StringRef(""));
-            cellOut.cellAt(i) = Value::fromString(
+            numkit::cells::atMut(cellOut, i) = Value::fromString(
                 formatDateTimeElem(p ? p->serialDay : keel::kNaN, f, anyTime, mr).as_ref(), mr);
         }
         outs[0] = keel::move(cellOut);

@@ -5,6 +5,8 @@
 
 #include <numkit/value/dims_args.hpp>
 #include <numkit/value/object.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::time {
 
@@ -237,9 +239,9 @@ Value datetime(keel::ArrayRef<Value> args, keel::Allocator *mr)
             keel::Array<keel::f64> sds(mr);
             sds.resize(n);
             for (keel::usize i = 0u; i < n; ++i) {
-                sds[i] = args[0].stringIsMissing(i)
+                sds[i] = strings::isMissing(args[0], i)
                              ? keel::kNaN
-                             : detail::parseDateTimeString(args[0].stringElem(i), mr, inFmt.as_ref());
+                             : detail::parseDateTimeString(strings::elem(args[0], i), mr, inFmt.as_ref());
             }
             return detail::makeDatetimeArray(args[0].dims(), sds.as_ref(), fmt.as_ref(), tz.as_ref(), mr);
         }
@@ -248,10 +250,10 @@ Value datetime(keel::ArrayRef<Value> args, keel::Allocator *mr)
             keel::Array<keel::f64> sds(mr);
             sds.resize(n);
             for (keel::usize i = 0u; i < n; ++i) {
-                const Value &elem = args[0].cellAt(i);
+                const Value &elem = cells::at(args[0], i);
                 if (!elem.isText())
                     throw Error("numkit:datetime:InvalidCellElement: Cell elements passed to datetime must be text.");
-                sds[i] = (elem.isString() && elem.stringIsMissing(0u))
+                sds[i] = (elem.isString() && strings::isMissing(elem, 0u))
                              ? keel::kNaN
                              : detail::parseDateTimeString(elem.toString(), mr, inFmt.as_ref());
             }
