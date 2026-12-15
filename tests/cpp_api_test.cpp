@@ -4,6 +4,7 @@
 #include <numkit/sys/lite_context.hpp>
 #include <numkit/time.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/subscripts.hpp>
 
 #include <keel/array.h>
 #include <keel/core.h>
@@ -55,12 +56,12 @@ TEST(TimeCppApiTest, DatenumDatestrDatevecAndEtime)
     const Value dvMat = nkt::datevec(Value::fromString("2026-01-15 08:30:45"));
     EXPECT_EQ(dvMat.dims().rows(), 1u);
     EXPECT_EQ(dvMat.dims().cols(), 6u);
-    EXPECT_DOUBLE_EQ(dvMat(0u, 0u), 2026.0);
-    EXPECT_DOUBLE_EQ(dvMat(0u, 1u), 1.0);
-    EXPECT_DOUBLE_EQ(dvMat(0u, 2u), 15.0);
-    EXPECT_DOUBLE_EQ(dvMat(0u, 3u), 8.0);
-    EXPECT_DOUBLE_EQ(dvMat(0u, 4u), 30.0);
-    EXPECT_DOUBLE_EQ(dvMat(0u, 5u), 45.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(dvMat, 0u, 0u), 2026.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(dvMat, 0u, 1u), 1.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(dvMat, 0u, 2u), 15.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(dvMat, 0u, 3u), 8.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(dvMat, 0u, 4u), 30.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(dvMat, 0u, 5u), 45.0);
 
     auto [yr, mo, dy, hr, mi, sc] = nkt::datevec<6>(dnIso);
     EXPECT_DOUBLE_EQ(yr.toScalar(), 2026.0);
@@ -117,9 +118,9 @@ TEST(TimeCppApiTest, WeeknumWeekdayAddtodateEomdayCalendarAndScales)
     const Value cal = nkt::calendar(Value::scalar(2026.0), Value::scalar(1.0));
     EXPECT_EQ(cal.dims().rows(), 6u);
     EXPECT_EQ(cal.dims().cols(), 7u);
-    EXPECT_DOUBLE_EQ(cal(0u, 3u), 0.0);
-    EXPECT_DOUBLE_EQ(cal(0u, 4u), 1.0);
-    EXPECT_DOUBLE_EQ(cal(4u, 6u), 31.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(cal, 0u, 3u), 0.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(cal, 0u, 4u), 1.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(cal, 4u, 6u), 31.0);
 
     // juliandate & mjuliandate
     const Value jd = nkt::juliandate(dn);
