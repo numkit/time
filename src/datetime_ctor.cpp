@@ -7,6 +7,7 @@
 #include <numkit/value/object.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::time {
 
@@ -184,7 +185,7 @@ Value datetime(keel::ArrayRef<Value> args, keel::Allocator *mr)
         keel::Array<keel::f64> sds(mr);
         sds.resize(n);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
         for (keel::usize i = 0u; i < n; ++i) {
             const keel::f64 v = xv[i];
             if (!keel::is_finite(v)) {
@@ -224,7 +225,7 @@ Value datetime(keel::ArrayRef<Value> args, keel::Allocator *mr)
             }
             keel::Array<keel::f64> sds(mr);
             sds.resize(R);
-            const char *cd = args[0].charData();
+            const char *cd = args[0].data<char>();
             for (keel::usize r = 0u; r < R; ++r) {
                 keel::String rowStr(mr);
                 rowStr.resize(C, ' ');
@@ -267,7 +268,7 @@ Value datetime(keel::ArrayRef<Value> args, keel::Allocator *mr)
         if (R == 0u && C == 0u)
             return detail::makeDatetimeArray(Dims(R, C), keel::ArrayRef<keel::f64>{}, fmt.as_ref(), tz.as_ref(), mr);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> av = args[0].viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> av = coerce::viewDouble(args[0], scratch);
         if (C != 3u && C != 6u)
             throw Error("numkit:datetime:InvalidDatevecSize: Numeric matrix input to datetime must have 3 or 6 columns.");
         keel::Array<keel::f64> sds(mr);
@@ -304,7 +305,7 @@ Value datetime(keel::ArrayRef<Value> args, keel::Allocator *mr)
                 argIsScalar[k] = true;
                 argScalars[k] = args[k].toScalar();
             } else {
-                argViews[k] = args[k].viewDouble(scratch);
+                argViews[k] = coerce::viewDouble(args[k], scratch);
             }
         }
         auto elem = [&](keel::usize k, keel::usize idx) -> keel::f64 {
@@ -336,7 +337,7 @@ Value NaT(keel::ArrayRef<Value> args, keel::Allocator *mr)
         } else {
             argcheck::arrayDimReal(args[0], "NaT");
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const keel::ArrayRef<keel::f64> dv = args[0].viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> dv = coerce::viewDouble(args[0], scratch);
             r = argcheck::arrayDim(dv[0], "NaT");
             c = argcheck::arrayDim(dv[1], "NaT");
         }
@@ -366,7 +367,7 @@ Value isnat(const Value &x, keel::Allocator *mr)
     Value out = x.dims().isEmpty()
                     ? Value::forDims(x.dims(), ValueType::LOGICAL, mr)
                     : Value::forDimsUninit(x.dims(), ValueType::LOGICAL, mr);
-    keel::u8 *dst = out.logicalDataMut();
+    keel::u8 *dst = out.logicalSpanMut().data();
     for (keel::usize i = 0u; i < n; ++i) {
         const auto *p = detail::dtElem(x, i);
         dst[i] = (!p || !keel::is_finite(p->serialDay)) ? 1u : 0u;

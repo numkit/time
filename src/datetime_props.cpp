@@ -5,6 +5,7 @@
 #include <numkit/value/object.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::time::detail {
 
@@ -24,7 +25,7 @@ Value extractSerialValues(const Value &self, keel::f64 (*xform)(keel::f64), keel
     for (keel::usize i = 0u; i < n; ++i) {
         const auto *p = dtElem(self, i);
         const keel::f64 sd = p ? p->serialDay : keel::kNaN;
-        out.doubleDataMut()[i] = keel::is_finite(sd) ? xform(sd) : sd;
+        out.dataMut<keel::f64>()[i] = keel::is_finite(sd) ? xform(sd) : sd;
     }
     return out;
 }
@@ -74,7 +75,7 @@ Value extractDatetimeComponent(const Value &self, keel::i32 comp, keel::Allocato
     Value out = self.dims().isEmpty()
                     ? Value::forDims(self.dims(), ValueType::DOUBLE, mr)
                     : Value::forDimsUninit(self.dims(), ValueType::DOUBLE, mr);
-    keel::f64 *dst = out.doubleDataMut();
+    keel::f64 *dst = out.dataMut<keel::f64>();
     for (keel::usize i = 0u; i < n; ++i) {
         const auto *p = dtElem(self, i);
         dst[i] = compOf(p ? p->serialDay : keel::kNaN);
@@ -91,7 +92,7 @@ void mutateDatetimeComponent(Value &self, keel::i32 comp, const Value &val)
     keel::ArenaTemp scratch = keel::get_scratch();
     const bool isScal = (nv == 1u);
     const keel::f64 scalarVal = isScal ? val.toScalar() : 0.0;
-    const keel::ArrayRef<keel::f64> vv = isScal ? keel::ArrayRef<keel::f64>{} : val.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> vv = isScal ? keel::ArrayRef<keel::f64>{} : numkit::coerce::viewDouble(val, scratch);
     for (keel::usize i = 0u; i < n; ++i) {
         auto *p = dtElemMut(self, i);
         if (!p)
@@ -140,7 +141,7 @@ Value formatDatetimeCharMatrix(const Value &self, keel::StringRef overrideFmt, k
         rows.push_back(keel::move(row));
     }
     Value cm = Value::matrix(n, maxW, ValueType::CHAR, mr);
-    char *dst = cm.charDataMut();
+    char *dst = cm.dataMut<char>();
     keel::fill(dst, dst + n * maxW, ' ');
     for (keel::usize r = 0u; r < n; ++r)
         for (keel::usize c = 0u; c < rows[r].size(); ++c)
@@ -274,7 +275,7 @@ void attachDatetimeCtorAndProps(BuiltinClass &dt, keel::Allocator *clsAlloc)
         auto *mr = allocOf(c);
         const keel::usize n = numkit::objects::count(self);
         Value dv = Value::matrix(n, 6u, ValueType::DOUBLE, mr);
-        keel::f64 *dst = dv.doubleDataMut();
+        keel::f64 *dst = dv.dataMut<keel::f64>();
         for (keel::usize i = 0u; i < n; ++i) {
             const auto *p = dtElem(self, i);
             const keel::CivilDateTime dtVal = keel::decompose_serial_day(p ? p->serialDay : keel::kNaN);
@@ -299,7 +300,7 @@ void attachDatetimeCtorAndProps(BuiltinClass &dt, keel::Allocator *clsAlloc)
                 } else {
                     Value col = Value::matrix(n, 1u, ValueType::DOUBLE, mr);
                     for (keel::usize i = 0u; i < n; ++i)
-                        col.doubleDataMut()[i] = dst[i + k * n];
+                        col.dataMut<keel::f64>()[i] = dst[i + k * n];
                     outs[k] = keel::move(col);
                 }
             }

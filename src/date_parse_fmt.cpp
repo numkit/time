@@ -5,6 +5,7 @@
 #include <numkit/value/object.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::time {
 
@@ -39,7 +40,7 @@ Value datenum(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     if (x.isCell() || (x.isString() && x.numel() > 1u)) {
         const keel::usize n = x.numel();
         Value out = Value::matrix(n, 1u, ValueType::DOUBLE, mr);
-        keel::f64 *o = out.doubleDataMut();
+        keel::f64 *o = out.dataMut<keel::f64>();
         for (keel::usize i = 0u; i < n; ++i) {
             const Value elem = x.isCell() ? cells::at(x, i)
                                           : Value::fromString(strings::elem(x, i), mr);
@@ -78,9 +79,9 @@ Value datenum(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         const keel::usize rows = x.dims().rows(), cols = x.dims().cols();
         if ((cols == 6u || cols == 3u) && !x.dims().is3D()) {
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const auto av = x.viewDouble(scratch);
+            const auto av = coerce::viewDouble(x, scratch);
             Value out = Value::matrix(rows, 1u, ValueType::DOUBLE, mr);
-            keel::f64 *o = out.doubleDataMut();
+            keel::f64 *o = out.dataMut<keel::f64>();
             for (keel::usize r = 0u; r < rows; ++r) {
                 const keel::f64 Y  = av[r];
                 const keel::f64 Mo = av[r + rows];
@@ -129,13 +130,13 @@ Value datenum(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         if (argPtrs[k]->numel() == 1u)
             scal[k] = argPtrs[k]->toScalar();
         else
-            av[k] = argPtrs[k]->viewDouble(scratch);
+            av[k] = coerce::viewDouble(*argPtrs[k], scratch);
     }
     auto pick = [&](keel::usize k, keel::usize i) {
         return (argPtrs[k]->numel() == 1u) ? scal[k] : av[k][i];
     };
     Value out = Value::matrix(N, 1u, ValueType::DOUBLE, mr);
-    keel::f64 *o = out.doubleDataMut();
+    keel::f64 *o = out.dataMut<keel::f64>();
     for (keel::usize i = 0u; i < N; ++i) {
         const keel::f64 h  = (totalArgs == 6u) ? pick(3u, i) : 0.0;
         const keel::f64 mi = (totalArgs == 6u) ? pick(4u, i) : 0.0;
@@ -184,7 +185,7 @@ Value datestr(const Value &d, const Value &dateform, const Value &pivotyear, kee
                         0, 0, "datestr", "", "numkit:datestr:parseError");
         dates.push_back(*parsed);
     } else {
-        const auto dv = d.viewDouble(scratch);
+        const auto dv = coerce::viewDouble(d, scratch);
         const keel::usize Rr = d.dims().rows();
         const keel::usize Cc = d.dims().cols();
         if (Cc == 6u && !d.dims().is3D()) {
@@ -226,7 +227,7 @@ Value datestr(const Value &d, const Value &dateform, const Value &pivotyear, kee
             fmt = fmtOwned.as_ref();
         } else {
             const keel::i32 code = keel::round_i32(
-                dateform.isScalar() ? dateform.toScalar() : dateform.viewDouble(scratch)[0]);
+                dateform.isScalar() ? dateform.toScalar() : coerce::viewDouble(dateform, scratch)[0]);
             fmt = keel::legacy_dateform_pattern(code);
             if (fmt.empty())
                 throw Error("datestr: unsupported numeric format code (expected 0-31)",
@@ -251,7 +252,7 @@ Value datestr(const Value &d, const Value &dateform, const Value &pivotyear, kee
     }
     const keel::usize N = rowstr.size();
     Value Mc = Value::matrix(N, maxW, ValueType::CHAR, mr);
-    char *dst = Mc.charDataMut();
+    char *dst = Mc.dataMut<char>();
     keel::fill(dst, dst + N * maxW, ' ');
     for (keel::usize r = 0u; r < N; ++r)
         for (keel::usize c = 0u; c < rowstr[r].size(); ++c)
@@ -280,7 +281,7 @@ void datevec(const Value &d, const Value &fmt, const Value &pivotyear,
             throw Error("datevec: could not parse date string (supported: explicit format string, or ISO yyyy-mm-dd and dd-mmm-yyyy forms)",
                         0, 0, "datevec", "", "numkit:datevec:parseError");
         dv = Value::matrix(1u, 6u, ValueType::DOUBLE, mr);
-        keel::f64 *o = dv.doubleDataMut();
+        keel::f64 *o = dv.dataMut<keel::f64>();
         o[0] = keel::as<keel::f64>(parsed->year);
         o[1] = keel::as<keel::f64>(parsed->month);
         o[2] = keel::as<keel::f64>(parsed->day);
@@ -289,9 +290,9 @@ void datevec(const Value &d, const Value &fmt, const Value &pivotyear,
         o[5] = parsed->second;
     } else {
         const keel::usize N = d.numel();
-        const auto din = d.viewDouble(scratch);
+        const auto din = coerce::viewDouble(d, scratch);
         dv = Value::matrix(N, 6u, ValueType::DOUBLE, mr);
-        keel::f64 *o = dv.doubleDataMut();
+        keel::f64 *o = dv.dataMut<keel::f64>();
         for (keel::usize i = 0u; i < N; ++i) {
             const keel::f64 sd = din[i];
             if (sd == 0.0) {
@@ -321,14 +322,14 @@ void datevec(const Value &d, const Value &fmt, const Value &pivotyear,
         return;
     }
     const keel::usize N = dv.dims().rows();
-    const keel::f64 *o = dv.doubleData();
+    const keel::f64 *o = dv.data<keel::f64>();
     const keel::usize nOut = keel::min(outs.size(), keel::usize{6u});
     for (keel::usize c = 0u; c < nOut; ++c) {
         if (N == 1u) {
             outs[c] = Value::scalar(o[c * N], mr);
         } else {
             Value col = Value::matrix(N, 1u, ValueType::DOUBLE, mr);
-            keel::f64 *p = col.doubleDataMut();
+            keel::f64 *p = col.dataMut<keel::f64>();
             for (keel::usize i = 0u; i < N; ++i)
                 p[i] = o[i + c * N];
             outs[c] = keel::move(col);

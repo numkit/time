@@ -22,7 +22,7 @@ TEST(TimeCppApiTest, ClockDateNowAndCputime)
     const Value clk = nkt::clock();
     EXPECT_EQ(clk.dims().rows(), 1u);
     EXPECT_EQ(clk.dims().cols(), 6u);
-    EXPECT_GE(clk.doubleData()[0], 2020.0);
+    EXPECT_GE(clk.data<keel::f64>()[0], 2020.0);
 
     const Value dStr = nkt::date();
     EXPECT_TRUE(dStr.isChar());
@@ -77,8 +77,8 @@ TEST(TimeCppApiTest, DatenumDatestrDatevecAndEtime)
     const keel::f64 v1[6] = {2026.0, 1.0, 15.0, 10.0, 0.0, 0.0};
     const keel::f64 v2[6] = {2026.0, 1.0, 16.0, 10.0, 1.0, 30.0};
     for (keel::usize k = 0u; k < 6u; ++k) {
-        t1.doubleDataMut()[k] = v1[k];
-        t2.doubleDataMut()[k] = v2[k];
+        t1.dataMut<keel::f64>()[k] = v1[k];
+        t2.dataMut<keel::f64>()[k] = v2[k];
     }
     const Value elapsed = nkt::etime(t2, t1);
     EXPECT_DOUBLE_EQ(elapsed.toScalar(), 86490.0);
@@ -183,8 +183,8 @@ TEST(TimeCppApiTest, DatetimeDurationAndCalDurCppAndLiteContext)
     const Value nats = nkt::NaT(keel::ArrayRef<Value>(natArgs, 2u));
     const Value mask = nkt::isnat(nats);
     EXPECT_EQ(mask.numel(), 2u);
-    EXPECT_EQ(mask.logicalData()[0], 1u);
-    EXPECT_EQ(mask.logicalData()[1], 1u);
+    EXPECT_EQ(mask.logicalSpan().data()[0], 1u);
+    EXPECT_EQ(mask.logicalSpan().data()[1], 1u);
 }
 
 TEST(TimeCppApiTest, NaTInvalidSizeThrowsAndLiteMultiOut)

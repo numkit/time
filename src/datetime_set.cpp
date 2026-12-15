@@ -3,6 +3,7 @@
 
 #include "time_internal.hpp"
 #include <numkit/value/object.hpp>
+#include <keel/array.h>
 
 namespace numkit::time::detail {
 
@@ -93,7 +94,7 @@ void attachDatetimeSetMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
                             ? Value::forDims(self.dims(), ValueType::DOUBLE, mr)
                             : Value::forDimsUninit(self.dims(), ValueType::DOUBLE, mr);
             for (keel::usize i = 0u; i < n; ++i)
-                idx.doubleDataMut()[i] = keel::as<keel::f64>(order[i] + 1u);
+                idx.dataMut<keel::f64>()[i] = keel::as<keel::f64>(order[i] + 1u);
             outs[1] = keel::move(idx);
         }
     });
@@ -178,13 +179,13 @@ void attachDatetimeSetMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
         if (nargout >= 2u) {
             Value iaVal = Value::matrix(ia.size(), 1u, ValueType::DOUBLE, mr);
             for (keel::usize i = 0u; i < ia.size(); ++i)
-                iaVal.doubleDataMut()[i] = keel::as<keel::f64>(ia[i]);
+                iaVal.dataMut<keel::f64>()[i] = keel::as<keel::f64>(ia[i]);
             outs[1] = keel::move(iaVal);
         }
         if (nargout >= 3u) {
             Value icVal = Value::matrix(n, 1u, ValueType::DOUBLE, mr);
             for (keel::usize i = 0u; i < n; ++i)
-                icVal.doubleDataMut()[i] = keel::as<keel::f64>(ic[i]);
+                icVal.dataMut<keel::f64>()[i] = keel::as<keel::f64>(ic[i]);
             outs[2] = keel::move(icVal);
         }
     });
@@ -242,13 +243,13 @@ void attachDatetimeSetMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
         if (nargout >= 2u) {
             Value iaVal = Value::matrix(items.size(), 1u, ValueType::DOUBLE, mr);
             for (keel::usize i = 0u; i < items.size(); ++i)
-                iaVal.doubleDataMut()[i] = keel::as<keel::f64>(items[i].ia);
+                iaVal.dataMut<keel::f64>()[i] = keel::as<keel::f64>(items[i].ia);
             outs[1] = keel::move(iaVal);
         }
         if (nargout >= 3u) {
             Value ibVal = Value::matrix(items.size(), 1u, ValueType::DOUBLE, mr);
             for (keel::usize i = 0u; i < items.size(); ++i)
-                ibVal.doubleDataMut()[i] = keel::as<keel::f64>(items[i].ib);
+                ibVal.dataMut<keel::f64>()[i] = keel::as<keel::f64>(items[i].ib);
             outs[2] = keel::move(ibVal);
         }
     });
@@ -277,8 +278,8 @@ void attachDatetimeSetMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
                     if (!keel::is_nan(sb) && keel::abs(sa - sb) <= kTol) { found = j + 1u; break; }
                 }
             }
-            lia.logicalDataMut()[i] = (found > 0u) ? 1u : 0u;
-            locb.doubleDataMut()[i] = keel::as<keel::f64>(found);
+            lia.logicalSpanMut().data()[i] = (found > 0u) ? 1u : 0u;
+            locb.dataMut<keel::f64>()[i] = keel::as<keel::f64>(found);
         }
         outs[0] = keel::move(lia);
         if (nargout >= 2u) outs[1] = keel::move(locb);

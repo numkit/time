@@ -5,6 +5,7 @@
 #include <numkit/value/object.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::time {
 
@@ -27,7 +28,7 @@ bool extractSerialDays(const Value &t, const Value &fmtOpt, const char *fnName,
     if (t.isNumeric() || t.isLogical()) {
         outDims = t.dims();
         keel::ArenaTemp scratch = keel::get_scratch(alloc);
-        const keel::ArrayRef<keel::f64> dv = t.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> dv = coerce::viewDouble(t, scratch);
         outSerials.resize(dv.size());
         for (keel::usize i = 0u; i < dv.size(); ++i)
             outSerials[i] = dv[i];
@@ -52,7 +53,7 @@ bool extractSerialDays(const Value &t, const Value &fmtOpt, const char *fnName,
             } else {
                 outDims = Dims(R, 1u);
                 outSerials.resize(R);
-                const char *cd = t.charData();
+                const char *cd = t.data<char>();
                 for (keel::usize r = 0u; r < R; ++r) {
                     keel::String rowStr(alloc);
                     rowStr.resize(C, ' ');
@@ -100,7 +101,7 @@ Value buildDoubleOutput(const Dims &d, keel::ArrayRef<keel::f64> vals, keel::All
     if (d.isEmpty())
         return Value::forDims(d, ValueType::DOUBLE, mr);
     Value out = Value::forDimsUninit(d, ValueType::DOUBLE, mr);
-    keel::f64 *dst = out.doubleDataMut();
+    keel::f64 *dst = out.dataMut<keel::f64>();
     for (keel::usize i = 0u; i < vals.size(); ++i)
         dst[i] = vals[i];
     return out;

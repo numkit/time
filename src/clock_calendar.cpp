@@ -5,6 +5,7 @@
 
 #include <keel/process.h>
 #include <numkit/value/object.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::time {
 
@@ -19,7 +20,7 @@ Value shiftDateScale(const Value &x, keel::ArrayRef<Value> opts,
         const keel::usize cols = x.dims().cols();
         if (cols == 6u || cols == 3u) {
             Value s = datenum(x, {}, mr);
-            keel::f64 *p = s.doubleDataMut();
+            keel::f64 *p = s.dataMut<keel::f64>();
             for (keel::usize i = 0u; i < s.numel(); ++i)
                 p[i] += offset;
             return s;
@@ -28,19 +29,19 @@ Value shiftDateScale(const Value &x, keel::ArrayRef<Value> opts,
         const keel::usize C = x.dims().cols();
         const keel::usize N = x.numel();
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const auto xv = x.viewDouble(scratch);
+        const auto xv = coerce::viewDouble(x, scratch);
         if (R == 1u && C == 1u && N == 1u)
             return Value::scalar(xv[0] + offset, mr);
         Value out = x.dims().isEmpty()
                         ? Value::forDims(x.dims(), ValueType::DOUBLE, mr)
                         : Value::forDimsUninit(x.dims(), ValueType::DOUBLE, mr);
-        keel::f64 *o = out.doubleDataMut();
+        keel::f64 *o = out.dataMut<keel::f64>();
         for (keel::usize i = 0u; i < N; ++i)
             o[i] = xv[i] + offset;
         return out;
     }
     Value s = datenum(x, opts, mr);
-    keel::f64 *p = s.doubleDataMut();
+    keel::f64 *p = s.dataMut<keel::f64>();
     for (keel::usize i = 0u; i < s.numel(); ++i)
         p[i] += offset;
     return s;
@@ -59,7 +60,7 @@ Value clock(keel::Allocator *mr)
 {
     const keel::CalendarTime t = keel::local_time();
     Value out = Value::matrix(1u, 6u, ValueType::DOUBLE, mr);
-    keel::f64 *d = out.doubleDataMut();
+    keel::f64 *d = out.dataMut<keel::f64>();
     d[0] = keel::as<keel::f64>(t.year);
     d[1] = keel::as<keel::f64>(t.month);
     d[2] = keel::as<keel::f64>(t.day);
@@ -106,14 +107,14 @@ Value etime(const Value &t2, const Value &t1, keel::Allocator *mr)
     const keel::usize N = keel::max(r1, r2);
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto v2 = t2.viewDouble(scratch);
-    const auto v1 = t1.viewDouble(scratch);
+    const auto v2 = coerce::viewDouble(t2, scratch);
+    const auto v1 = coerce::viewDouble(t1, scratch);
     auto comp = [](const keel::ArrayRef<keel::f64> &v, keel::usize nr, keel::usize row, keel::usize col) {
         return v[row + col * nr];
     };
 
     Value out = Value::matrix(N, 1u, ValueType::DOUBLE, mr);
-    keel::f64 *o = out.doubleDataMut();
+    keel::f64 *o = out.dataMut<keel::f64>();
     for (keel::usize k = 0u; k < N; ++k) {
         const keel::usize k2 = (r2 == 1u ? 0u : k);
         const keel::usize k1 = (r1 == 1u ? 0u : k);
@@ -146,9 +147,9 @@ Value weeknum(const Value &d, const Value &weekStartVal, const Value &europeanVa
 
     const keel::usize n = dNum.numel();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto dv = dNum.viewDouble(scratch);
+    const auto dv = coerce::viewDouble(dNum, scratch);
     Value out = Value::forDimsUninit(dNum.dims(), ValueType::DOUBLE, mr);
-    keel::f64 *o = out.doubleDataMut();
+    keel::f64 *o = out.dataMut<keel::f64>();
     for (keel::usize i = 0u; i < n; ++i) {
         const keel::f64 serial = dv[i];
         if (!keel::is_finite(serial)) {
@@ -261,7 +262,7 @@ void weekday(const Value &d, const Value &form, const Value &locale,
 
     const keel::usize N = dNum.numel();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto dv = dNum.viewDouble(scratch);
+    const auto dv = coerce::viewDouble(dNum, scratch);
 
     if (!outs.empty()) {
         if (N == 1u) {
@@ -270,7 +271,7 @@ void weekday(const Value &d, const Value &form, const Value &locale,
                 keel::is_finite(v) ? keel::as<keel::f64>(weekdaySun0FromSerial(v) + 1) : keel::kNaN, mr);
         } else {
             Value idxOut = Value::forDimsUninit(dNum.dims(), ValueType::DOUBLE, mr);
-            keel::f64 *o = idxOut.doubleDataMut();
+            keel::f64 *o = idxOut.dataMut<keel::f64>();
             for (keel::usize i = 0u; i < N; ++i) {
                 const keel::f64 v = dv[i];
                 o[i] = keel::is_finite(v) ? keel::as<keel::f64>(weekdaySun0FromSerial(v) + 1) : keel::kNaN;
@@ -305,7 +306,7 @@ void weekday(const Value &d, const Value &form, const Value &locale,
             names.push_back(name);
         }
         Value cm = Value::matrix(N, maxW, ValueType::CHAR, mr);
-        char *dst = cm.charDataMut();
+        char *dst = cm.dataMut<char>();
         keel::fill(dst, dst + N * maxW, ' ');
         for (keel::usize r = 0u; r < N; ++r)
             for (keel::usize c = 0u; c < names[r].size(); ++c)
@@ -342,7 +343,7 @@ Value juliandate(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr
         if (x.isEmpty())
             return Value::forDims(x.dims(), ValueType::DOUBLE, mr);
         Value out = Value::forDimsUninit(x.dims(), ValueType::DOUBLE, mr);
-        keel::f64 *o = out.doubleDataMut();
+        keel::f64 *o = out.dataMut<keel::f64>();
         for (keel::usize i = 0u; i < n; ++i) {
             const auto *p = detail::dtElem(x, i);
             const keel::f64 sd = p ? p->serialDay : keel::kNaN;
@@ -377,12 +378,12 @@ Value eomday(const Value &y, const Value &m, keel::Allocator *mr)
     const keel::usize N = keel::max(ny, nm);
     const Dims &outDims = (ny > 1u) ? y.dims() : m.dims();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto yv = (ny == 1u) ? keel::ArrayRef<keel::f64>{} : y.viewDouble(scratch);
-    const auto mv = (nm == 1u) ? keel::ArrayRef<keel::f64>{} : m.viewDouble(scratch);
+    const auto yv = (ny == 1u) ? keel::ArrayRef<keel::f64>{} : coerce::viewDouble(y, scratch);
+    const auto mv = (nm == 1u) ? keel::ArrayRef<keel::f64>{} : coerce::viewDouble(m, scratch);
     const keel::f64 yScal = (ny == 1u) ? y.toScalar() : 0.0;
     const keel::f64 mScal = (nm == 1u) ? m.toScalar() : 0.0;
     Value out = Value::forDimsUninit(outDims, ValueType::DOUBLE, mr);
-    keel::f64 *o = out.doubleDataMut();
+    keel::f64 *o = out.dataMut<keel::f64>();
     for (keel::usize i = 0u; i < N; ++i)
         o[i] = eomOne((ny == 1u) ? yScal : yv[i], (nm == 1u) ? mScal : mv[i]);
     return out;
@@ -416,7 +417,7 @@ Value calendar(const Value &dOrYear, const Value &month, keel::Allocator *mr)
     const keel::i32 startCol = keel::day_of_week_sun0(keel::days_from_civil(yi, mi, 1));
 
     Value out = Value::matrix(6u, 7u, ValueType::DOUBLE, mr);
-    keel::f64 *o = out.doubleDataMut();
+    keel::f64 *o = out.dataMut<keel::f64>();
     keel::fill(o, o + 42, 0.0);
     keel::i32 day = 1;
     for (keel::i32 col = startCol; col < 7 && day <= dim; ++col)
@@ -447,7 +448,7 @@ Value yyyymmdd(const Value &d, keel::Allocator *mr)
     if (d.isEmpty())
         return Value::forDims(d.dims(), ValueType::DOUBLE, mr);
     Value out = Value::forDimsUninit(d.dims(), ValueType::DOUBLE, mr);
-    keel::f64 *o = out.doubleDataMut();
+    keel::f64 *o = out.dataMut<keel::f64>();
     for (keel::usize i = 0u; i < n; ++i) {
         const auto *p = detail::dtElem(d, i);
         o[i] = packOne(p ? p->serialDay : keel::kNaN);

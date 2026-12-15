@@ -3,6 +3,7 @@
 
 #include "time_internal.hpp"
 #include <numkit/value/object.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::time::detail {
 
@@ -50,7 +51,7 @@ ObjectMethod makeDtCmpOp(keel::i32 mode)
         for (keel::usize i = 0u; i < n; ++i) {
             const keel::f64 s1 = dtElem(lhs, numkit::objects::count(lhs) == 1u ? 0u : i)->serialDay;
             const keel::f64 s2 = dtElem(rhs, numkit::objects::count(rhs) == 1u ? 0u : i)->serialDay;
-            out.logicalDataMut()[i] = cmp1(s1, s2) ? 1u : 0u;
+            out.logicalSpanMut().data()[i] = cmp1(s1, s2) ? 1u : 0u;
         }
         outs[0] = keel::move(out);
     };
@@ -215,7 +216,7 @@ void attachDatetimeOpsAndMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
             keel::ArenaTemp scratch = keel::get_scratch(mr);
             const bool otherScalar = (other.numel() == 1u);
             const keel::f64 dyScalar = otherScalar ? other.toScalar() : 0.0;
-            const keel::ArrayRef<keel::f64> otherView = otherScalar ? keel::ArrayRef<keel::f64>{} : other.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> otherView = otherScalar ? keel::ArrayRef<keel::f64>{} : numkit::coerce::viewDouble(other, scratch);
             for (keel::usize i = 0u; i < n; ++i)
                 sds[i] = dtElem(dtVal, numkit::objects::count(dtVal) == 1u ? 0u : i)->serialDay
                        + (otherScalar ? dyScalar : otherView[i]);
@@ -269,7 +270,7 @@ void attachDatetimeOpsAndMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
             keel::ArenaTemp scratch = keel::get_scratch(mr);
             const bool rhsScalar = (rhs.numel() == 1u);
             const keel::f64 dyScalar = rhsScalar ? rhs.toScalar() : 0.0;
-            const keel::ArrayRef<keel::f64> rhsView = rhsScalar ? keel::ArrayRef<keel::f64>{} : rhs.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> rhsView = rhsScalar ? keel::ArrayRef<keel::f64>{} : numkit::coerce::viewDouble(rhs, scratch);
             for (keel::usize i = 0u; i < n; ++i)
                 sds[i] = dtElem(lhs, numkit::objects::count(lhs) == 1u ? 0u : i)->serialDay
                        - (rhsScalar ? dyScalar : rhsView[i]);

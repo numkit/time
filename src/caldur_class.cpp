@@ -4,6 +4,7 @@
 #include "time_internal.hpp"
 #include <numkit/value/object.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::time {
 
@@ -26,7 +27,7 @@ Value constructCalDurFromUnit(const Value &x, keel::i64 monthMult, keel::i64 day
         Value out = x.dims().isEmpty()
                         ? Value::forDims(x.dims(), ValueType::DOUBLE, mr)
                         : Value::forDimsUninit(x.dims(), ValueType::DOUBLE, mr);
-        keel::f64 *dst = out.doubleDataMut();
+        keel::f64 *dst = out.dataMut<keel::f64>();
         for (keel::usize i = 0u; i < n; ++i)
             dst[i] = extract(calElem(x, i));
         return out;
@@ -39,7 +40,7 @@ Value constructCalDurFromUnit(const Value &x, keel::i64 monthMult, keel::i64 day
     keel::Array<CalDurElemPayload> items(mr);
     items.resize(n);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
     for (keel::usize i = 0u; i < n; ++i) {
         const keel::f64 v = xv[i];
         if (!keel::is_finite(v) || keel::floor(v) != v)
@@ -125,7 +126,7 @@ ObjectMethod makeCalEqOp(bool neg)
         for (keel::usize i = 0u; i < n; ++i) {
             const auto *c1 = calElem(lhs, objects::count(lhs) == 1u ? 0u : i);
             const auto *c2 = calElem(rhs, objects::count(rhs) == 1u ? 0u : i);
-            out.logicalDataMut()[i] = eq1(c1, c2) ? 1u : 0u;
+            out.logicalSpanMut().data()[i] = eq1(c1, c2) ? 1u : 0u;
         }
         outs[0] = keel::move(out);
     };
@@ -230,7 +231,7 @@ Value calendarDuration(keel::ArrayRef<Value> args, keel::Allocator *mr)
         keel::Array<detail::CalDurElemPayload> items(mr);
         items.resize(R);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> av = args[0].viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> av = coerce::viewDouble(args[0], scratch);
         for (keel::usize r = 0u; r < R; ++r) {
             const keel::i64 y = keel::round_i64(av[r]);
             const keel::i64 m = keel::round_i64(av[r + R]);
@@ -253,7 +254,7 @@ Value calendarDuration(keel::ArrayRef<Value> args, keel::Allocator *mr)
                 argIsScalar[k] = true;
                 argScalars[k] = args[k].toScalar();
             } else {
-                argViews[k] = args[k].viewDouble(scratch);
+                argViews[k] = coerce::viewDouble(args[k], scratch);
             }
         }
         auto elem = [&](keel::usize k, keel::usize i) -> keel::f64 {

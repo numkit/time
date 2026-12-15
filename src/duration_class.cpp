@@ -5,6 +5,7 @@
 #include <numkit/value/object.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::time {
 
@@ -23,7 +24,7 @@ Value constructDurationFromUnit(const Value &x, keel::f64 scaleSeconds,
         Value out = x.dims().isEmpty()
                         ? Value::forDims(x.dims(), ValueType::DOUBLE, mr)
                         : Value::forDimsUninit(x.dims(), ValueType::DOUBLE, mr);
-        keel::f64 *dst = out.doubleDataMut();
+        keel::f64 *dst = out.dataMut<keel::f64>();
         for (keel::usize i = 0u; i < n; ++i) {
             const auto *p = durElem(x, i);
             dst[i] = (p ? p->seconds : 0.0) / scaleSeconds;
@@ -37,7 +38,7 @@ Value constructDurationFromUnit(const Value &x, keel::f64 scaleSeconds,
     const keel::usize n = x.numel();
     keel::Array<keel::f64> secs(mr);
     secs.resize_uninit(n);
-    x.copyAsDouble(secs.data());
+    coerce::copyAsDouble(x, secs.data());
     for (keel::usize i = 0u; i < n; ++i)
         secs[i] *= scaleSeconds;
     return makeDurationArray(x.dims(), secs.as_ref(), defaultFmt, mr);
@@ -143,7 +144,7 @@ ObjectMethod makeDurScaleOp(bool divide)
             for (keel::usize i = 0u; i < n; ++i) {
                 const keel::f64 s1 = durElem(lhs, objects::count(lhs) == 1u ? 0u : i)->seconds;
                 const keel::f64 s2 = durElem(rhs, objects::count(rhs) == 1u ? 0u : i)->seconds;
-                out.doubleDataMut()[i] = s1 / s2;
+                out.dataMut<keel::f64>()[i] = s1 / s2;
             }
             outs[0] = keel::move(out);
             return;
@@ -158,7 +159,7 @@ ObjectMethod makeDurScaleOp(bool divide)
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const bool nScalar = (nVal.numel() == 1u);
         const keel::f64 kScalar = nScalar ? nVal.toScalar() : 0.0;
-        const keel::ArrayRef<keel::f64> nView = nScalar ? keel::ArrayRef<keel::f64>{} : nVal.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> nView = nScalar ? keel::ArrayRef<keel::f64>{} : coerce::viewDouble(nVal, scratch);
         for (keel::usize i = 0u; i < n; ++i) {
             const keel::f64 s = durElem(dVal, objects::count(dVal) == 1u ? 0u : i)->seconds;
             const keel::f64 k = nScalar ? kScalar : nView[i];
@@ -202,7 +203,7 @@ ObjectMethod makeDurCmpOp(keel::i32 mode)
         for (keel::usize i = 0u; i < n; ++i) {
             const keel::f64 s1 = durElem(lhs, objects::count(lhs) == 1u ? 0u : i)->seconds;
             const keel::f64 s2 = durElem(rhs, objects::count(rhs) == 1u ? 0u : i)->seconds;
-            out.logicalDataMut()[i] = cmp1(s1, s2) ? 1u : 0u;
+            out.logicalSpanMut().data()[i] = cmp1(s1, s2) ? 1u : 0u;
         }
         outs[0] = keel::move(out);
     };
@@ -458,7 +459,7 @@ Value duration(keel::ArrayRef<Value> args, keel::Allocator *mr)
             }
             keel::Array<keel::f64> secs(mr);
             secs.resize(R);
-            const char *cd = args[0].charData();
+            const char *cd = args[0].data<char>();
             for (keel::usize r = 0u; r < R; ++r) {
                 keel::String rowStr(mr);
                 rowStr.resize(C, ' ');
@@ -497,7 +498,7 @@ Value duration(keel::ArrayRef<Value> args, keel::Allocator *mr)
         keel::Array<keel::f64> secs(mr);
         secs.resize(R);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> av = args[0].viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> av = coerce::viewDouble(args[0], scratch);
         for (keel::usize r = 0u; r < R; ++r)
             secs[r] = av[r] * 3600.0 + av[r + R] * 60.0 + av[r + 2u * R];
         return detail::makeDurationArray(Dims(R, 1u), secs.as_ref(), fmt.as_ref(), mr);
@@ -516,7 +517,7 @@ Value duration(keel::ArrayRef<Value> args, keel::Allocator *mr)
                 argIsScalar[k] = true;
                 argScalars[k] = args[k].toScalar();
             } else {
-                argViews[k] = args[k].viewDouble(scratch);
+                argViews[k] = coerce::viewDouble(args[k], scratch);
             }
         }
         auto elem = [&](keel::usize k, keel::usize i) -> keel::f64 {
