@@ -2,6 +2,7 @@
 // datetime sorting, extrema, flip, unique, intersect, and ismember methods.
 
 #include "time_internal.hpp"
+#include <numkit/value/object.hpp>
 
 namespace numkit::time::detail {
 
@@ -13,7 +14,7 @@ void addDtMinMaxMethod(BuiltinClass &dt, keel::Allocator *clsAlloc, const char *
                    [isMax](Value &self, keel::ArrayRef<Value>, keel::usize nargout,
                            keel::MutArrayRef<Value> outs, CallContext &c) {
         auto *mr = allocOf(c);
-        const keel::usize n = self.objectCount();
+        const keel::usize n = numkit::objects::count(self);
         if (n == 0u) {
             outs[0] = self;
             return;
@@ -63,7 +64,7 @@ void attachDatetimeSetMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
                    [](Value &self, keel::ArrayRef<Value> args, keel::usize nargout,
                       keel::MutArrayRef<Value> outs, CallContext &c) {
         auto *mr = allocOf(c);
-        const keel::usize n = self.objectCount();
+        const keel::usize n = numkit::objects::count(self);
         bool desc = false;
         if (!args.empty() && args[0].isText()) {
             keel::String dir = args[0].toString();
@@ -120,7 +121,7 @@ void attachDatetimeSetMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
                    [](Value &self, keel::ArrayRef<Value> args, keel::usize nargout,
                       keel::MutArrayRef<Value> outs, CallContext &c) {
         auto *mr = allocOf(c);
-        const keel::usize n = self.objectCount();
+        const keel::usize n = numkit::objects::count(self);
         bool stable = false;
         for (const auto &a : args) {
             if (a.isText()) {
@@ -191,7 +192,7 @@ void attachDatetimeSetMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
     dt.methods.put(keel::String("intersect", clsAlloc),
                    [](Value &self, keel::ArrayRef<Value> args, keel::usize nargout,
                       keel::MutArrayRef<Value> outs, CallContext &c) {
-        if (args.empty() || !args[0].isObject() || args[0].objectClassNameRef() != "datetime")
+        if (args.empty() || !args[0].isObject() || numkit::objects::classNameRef(args[0]) != "datetime")
             throw Error("numkit:intersect:InvalidInput: Expected two datetime inputs.");
         auto *mr = allocOf(c);
         const Value &other = args[0];
@@ -204,7 +205,7 @@ void attachDatetimeSetMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
             }
         }
         constexpr keel::f64 kTol = 1e-9 / keel::kSecondsPerDay;
-        const keel::usize nA = self.objectCount(), nB = other.objectCount();
+        const keel::usize nA = numkit::objects::count(self), nB = numkit::objects::count(other);
         struct Item { keel::f64 sd; keel::usize ia; keel::usize ib; };
         keel::Array<Item> items(mr);
         for (keel::usize i = 0u; i < nA; ++i) {
@@ -255,12 +256,12 @@ void attachDatetimeSetMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
     dt.methods.put(keel::String("ismember", clsAlloc),
                    [](Value &self, keel::ArrayRef<Value> args, keel::usize nargout,
                       keel::MutArrayRef<Value> outs, CallContext &c) {
-        if (args.empty() || !args[0].isObject() || args[0].objectClassNameRef() != "datetime")
+        if (args.empty() || !args[0].isObject() || numkit::objects::classNameRef(args[0]) != "datetime")
             throw Error("numkit:ismember:InvalidInput: Expected two datetime inputs.");
         auto *mr = allocOf(c);
         const Value &other = args[0];
         constexpr keel::f64 kTol = 1e-9 / keel::kSecondsPerDay;
-        const keel::usize nA = self.objectCount(), nB = other.objectCount();
+        const keel::usize nA = numkit::objects::count(self), nB = numkit::objects::count(other);
         Value lia = self.dims().isEmpty()
                         ? Value::forDims(self.dims(), ValueType::LOGICAL, mr)
                         : Value::forDimsUninit(self.dims(), ValueType::LOGICAL, mr);

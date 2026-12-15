@@ -2,6 +2,7 @@
 // calendarDuration class, constructors, unit helpers, and operators.
 
 #include "time_internal.hpp"
+#include <numkit/value/object.hpp>
 
 namespace numkit::time {
 
@@ -10,8 +11,8 @@ namespace detail {
 Value constructCalDurFromUnit(const Value &x, keel::i64 monthMult, keel::i64 dayMult,
                               const char *fnName, keel::Allocator *mr)
 {
-    if (x.isObject() && x.objectClassNameRef() == "calendarDuration") {
-        const keel::usize n = x.objectCount();
+    if (x.isObject() && objects::classNameRef(x) == "calendarDuration") {
+        const keel::usize n = objects::count(x);
         auto extract = [&](const CalDurElemPayload *p) -> keel::f64 {
             if (!p)
                 return 0.0;
@@ -58,16 +59,16 @@ ObjectMethod makeCalAddSubOp(keel::i64 sign)
         auto *mr = allocOf(ctx);
         const Value &lhs = args[0];
         const Value &rhs = args[1];
-        if (sign > 0 && lhs.isObject() && lhs.objectClassNameRef() == "calendarDuration"
-            && rhs.isObject() && rhs.objectClassNameRef() == "datetime") {
+        if (sign > 0 && lhs.isObject() && objects::classNameRef(lhs) == "calendarDuration"
+            && rhs.isObject() && objects::classNameRef(rhs) == "datetime") {
             const Dims d = broadcastDims(lhs, rhs, "plus");
             const keel::usize n = d.numel();
             keel::Array<keel::f64> sds(mr);
             sds.resize(n);
             const auto *p0 = dtElem(rhs, 0u);
             for (keel::usize i = 0u; i < n; ++i) {
-                const auto *cp = calElem(lhs, lhs.objectCount() == 1u ? 0u : i);
-                const auto *dp = dtElem(rhs, rhs.objectCount() == 1u ? 0u : i);
+                const auto *cp = calElem(lhs, objects::count(lhs) == 1u ? 0u : i);
+                const auto *dp = dtElem(rhs, objects::count(rhs) == 1u ? 0u : i);
                 sds[i] = addCalendarMonths(dp->serialDay, cp->months, cp->days, cp->seconds);
             }
             outs[0] = makeDatetimeArray(d, sds.as_ref(),
@@ -75,16 +76,16 @@ ObjectMethod makeCalAddSubOp(keel::i64 sign)
                                         p0 ? p0->timeZone.as_ref() : keel::StringRef(""), mr);
             return;
         }
-        if (!lhs.isObject() || lhs.objectClassNameRef() != "calendarDuration"
-            || !rhs.isObject() || rhs.objectClassNameRef() != "calendarDuration")
+        if (!lhs.isObject() || objects::classNameRef(lhs) != "calendarDuration"
+            || !rhs.isObject() || objects::classNameRef(rhs) != "calendarDuration")
             throw Error("numkit:calendarDuration:TypeMismatch: Both operands must be calendarDurations.");
         const Dims d = broadcastDims(lhs, rhs, sign > 0 ? "plus" : "minus");
         const keel::usize n = d.numel();
         keel::Array<CalDurElemPayload> items(mr);
         items.resize(n);
         for (keel::usize i = 0u; i < n; ++i) {
-            const auto *c1 = calElem(lhs, lhs.objectCount() == 1u ? 0u : i);
-            const auto *c2 = calElem(rhs, rhs.objectCount() == 1u ? 0u : i);
+            const auto *c1 = calElem(lhs, objects::count(lhs) == 1u ? 0u : i);
+            const auto *c2 = calElem(rhs, objects::count(rhs) == 1u ? 0u : i);
             items[i] = CalDurElemPayload(
                 c1->months + sign * c2->months,
                 c1->days + sign * c2->days,
@@ -101,8 +102,8 @@ ObjectMethod makeCalEqOp(bool neg)
         const Value &lhs = args[0];
         const Value &rhs = args[1];
         if (!lhs.isObject() || !rhs.isObject()
-            || lhs.objectClassNameRef() != "calendarDuration"
-            || rhs.objectClassNameRef() != "calendarDuration") {
+            || objects::classNameRef(lhs) != "calendarDuration"
+            || objects::classNameRef(rhs) != "calendarDuration") {
             outs[0] = Value::logicalScalar(neg, mr);
             return;
         }
@@ -121,8 +122,8 @@ ObjectMethod makeCalEqOp(bool neg)
                         ? Value::forDims(d, ValueType::LOGICAL, mr)
                         : Value::forDimsUninit(d, ValueType::LOGICAL, mr);
         for (keel::usize i = 0u; i < n; ++i) {
-            const auto *c1 = calElem(lhs, lhs.objectCount() == 1u ? 0u : i);
-            const auto *c2 = calElem(rhs, rhs.objectCount() == 1u ? 0u : i);
+            const auto *c1 = calElem(lhs, objects::count(lhs) == 1u ? 0u : i);
+            const auto *c2 = calElem(rhs, objects::count(rhs) == 1u ? 0u : i);
             out.logicalDataMut()[i] = eq1(c1, c2) ? 1u : 0u;
         }
         outs[0] = keel::move(out);
@@ -163,7 +164,7 @@ void registerCalDurClass(PluginContext &ctx)
     cal.methods.put(keel::String("string", clsAlloc),
                     [](Value &self, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> outs, CallContext &c) {
         auto *mr = allocOf(c);
-        const keel::usize n = self.objectCount();
+        const keel::usize n = objects::count(self);
         Value s = Value::stringArray(self.dims().rows(), self.dims().cols(), mr);
         for (keel::usize i = 0u; i < n; ++i) {
             const auto *p = calElem(self, i);
@@ -174,7 +175,7 @@ void registerCalDurClass(PluginContext &ctx)
     cal.ops.put(keel::String("uminus", clsAlloc),
                 [](Value &self, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> outs, CallContext &c) {
         auto *mr = allocOf(c);
-        const keel::usize n = self.objectCount();
+        const keel::usize n = objects::count(self);
         keel::Array<CalDurElemPayload> items(mr);
         items.resize(n);
         for (keel::usize i = 0u; i < n; ++i) {
@@ -279,7 +280,7 @@ Value calyears(const Value &x, keel::Allocator *mr) { return detail::constructCa
 
 Value iscalendarduration(const Value &x, keel::Allocator *mr)
 {
-    return Value::logicalScalar(x.isObject() && x.objectClassNameRef() == "calendarDuration", mr);
+    return Value::logicalScalar(x.isObject() && objects::classNameRef(x) == "calendarDuration", mr);
 }
 
 } // namespace numkit::time

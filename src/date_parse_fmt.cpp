@@ -2,6 +2,7 @@
 // datenum, datestr, and datevec over <keel/calendar.h>.
 
 #include "time_internal.hpp"
+#include <numkit/value/object.hpp>
 
 namespace numkit::time {
 
@@ -152,8 +153,8 @@ Value datestr(const Value &d, const Value &dateform, const Value &pivotyear, kee
     keel::Array<keel::CivilDateTime> dates(salloc);
     const keel::i32 curCent = resolveCentury(pivotyear);
 
-    if (d.isObject() && d.objectClassNameRef() == "datetime") {
-        const keel::usize n = d.objectCount();
+    if (d.isObject() && objects::classNameRef(d) == "datetime") {
+        const keel::usize n = objects::count(d);
         if (n == 0u)
             return Value::matrix(0u, 0u, ValueType::CHAR, mr);
         dates.reserve(n);

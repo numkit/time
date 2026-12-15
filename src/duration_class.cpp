@@ -2,6 +2,7 @@
 // duration class, constructors, unit helpers, and operators.
 
 #include "time_internal.hpp"
+#include <numkit/value/object.hpp>
 
 namespace numkit::time {
 
@@ -11,8 +12,8 @@ Value constructDurationFromUnit(const Value &x, keel::f64 scaleSeconds,
                                 const char *defaultFmt, const char *fnName,
                                 keel::Allocator *mr)
 {
-    if (x.isObject() && x.objectClassNameRef() == "duration") {
-        const keel::usize n = x.objectCount();
+    if (x.isObject() && objects::classNameRef(x) == "duration") {
+        const keel::usize n = objects::count(x);
         if (n == 1u) {
             const auto *p = durElem(x, 0u);
             return Value::scalar((p ? p->seconds : 0.0) / scaleSeconds, mr);
@@ -57,7 +58,7 @@ void addDurMinMaxMethod(BuiltinClass &dur, keel::Allocator *clsAlloc, const char
                     [isMax](Value &self, keel::ArrayRef<Value>, keel::usize nargout,
                             keel::MutArrayRef<Value> outs, CallContext &ctx) {
         auto *mr = allocOf(ctx);
-        const keel::usize n = self.objectCount();
+        const keel::usize n = objects::count(self);
         if (n == 0u) {
             outs[0] = self;
             return;
@@ -86,16 +87,16 @@ ObjectMethod makeDurAddSubOp(keel::f64 sign)
         auto *mr = allocOf(ctx);
         const Value &lhs = args[0];
         const Value &rhs = args[1];
-        if (sign > 0.0 && lhs.isObject() && lhs.objectClassNameRef() == "duration"
-            && rhs.isObject() && rhs.objectClassNameRef() == "datetime") {
+        if (sign > 0.0 && lhs.isObject() && objects::classNameRef(lhs) == "duration"
+            && rhs.isObject() && objects::classNameRef(rhs) == "datetime") {
             const Dims d = broadcastDims(lhs, rhs, "plus");
             const keel::usize n = d.numel();
             keel::Array<keel::f64> sds(mr);
             sds.resize(n);
             const auto *p0 = dtElem(rhs, 0u);
             for (keel::usize i = 0u; i < n; ++i) {
-                const keel::f64 sec = durElem(lhs, lhs.objectCount() == 1u ? 0u : i)->seconds;
-                const keel::f64 sd = dtElem(rhs, rhs.objectCount() == 1u ? 0u : i)->serialDay;
+                const keel::f64 sec = durElem(lhs, objects::count(lhs) == 1u ? 0u : i)->seconds;
+                const keel::f64 sd = dtElem(rhs, objects::count(rhs) == 1u ? 0u : i)->serialDay;
                 sds[i] = sd + sec / keel::kSecondsPerDay;
             }
             outs[0] = makeDatetimeArray(d, sds.as_ref(),
@@ -103,8 +104,8 @@ ObjectMethod makeDurAddSubOp(keel::f64 sign)
                                         p0 ? p0->timeZone.as_ref() : keel::StringRef(""), mr);
             return;
         }
-        if (!lhs.isObject() || lhs.objectClassNameRef() != "duration"
-            || !rhs.isObject() || rhs.objectClassNameRef() != "duration")
+        if (!lhs.isObject() || objects::classNameRef(lhs) != "duration"
+            || !rhs.isObject() || objects::classNameRef(rhs) != "duration")
             throw Error("numkit:duration:TypeMismatch: Both operands must be durations.");
         const Dims d = broadcastDims(lhs, rhs, sign > 0.0 ? "plus" : "minus");
         const keel::usize n = d.numel();
@@ -112,8 +113,8 @@ ObjectMethod makeDurAddSubOp(keel::f64 sign)
         secs.resize(n);
         const keel::StringRef fmt = durElem(lhs, 0u) ? durElem(lhs, 0u)->format.as_ref() : keel::StringRef("hh:mm:ss");
         for (keel::usize i = 0u; i < n; ++i) {
-            const keel::f64 s1 = durElem(lhs, lhs.objectCount() == 1u ? 0u : i)->seconds;
-            const keel::f64 s2 = durElem(rhs, rhs.objectCount() == 1u ? 0u : i)->seconds;
+            const keel::f64 s1 = durElem(lhs, objects::count(lhs) == 1u ? 0u : i)->seconds;
+            const keel::f64 s2 = durElem(rhs, objects::count(rhs) == 1u ? 0u : i)->seconds;
             secs[i] = s1 + sign * s2;
         }
         outs[0] = makeDurationArray(d, secs.as_ref(), fmt, mr);
@@ -127,7 +128,7 @@ ObjectMethod makeDurScaleOp(bool divide)
         const Value &lhs = args[0];
         const Value &rhs = args[1];
         if (divide && lhs.isObject() && rhs.isObject()
-            && lhs.objectClassNameRef() == "duration" && rhs.objectClassNameRef() == "duration") {
+            && objects::classNameRef(lhs) == "duration" && objects::classNameRef(rhs) == "duration") {
             const Dims d = broadcastDims(lhs, rhs, "rdivide");
             const keel::usize n = d.numel();
             if (n == 1u) {
@@ -138,8 +139,8 @@ ObjectMethod makeDurScaleOp(bool divide)
                             ? Value::forDims(d, ValueType::DOUBLE, mr)
                             : Value::forDimsUninit(d, ValueType::DOUBLE, mr);
             for (keel::usize i = 0u; i < n; ++i) {
-                const keel::f64 s1 = durElem(lhs, lhs.objectCount() == 1u ? 0u : i)->seconds;
-                const keel::f64 s2 = durElem(rhs, rhs.objectCount() == 1u ? 0u : i)->seconds;
+                const keel::f64 s1 = durElem(lhs, objects::count(lhs) == 1u ? 0u : i)->seconds;
+                const keel::f64 s2 = durElem(rhs, objects::count(rhs) == 1u ? 0u : i)->seconds;
                 out.doubleDataMut()[i] = s1 / s2;
             }
             outs[0] = keel::move(out);
@@ -157,7 +158,7 @@ ObjectMethod makeDurScaleOp(bool divide)
         const keel::f64 kScalar = nScalar ? nVal.toScalar() : 0.0;
         const keel::ArrayRef<keel::f64> nView = nScalar ? keel::ArrayRef<keel::f64>{} : nVal.viewDouble(scratch);
         for (keel::usize i = 0u; i < n; ++i) {
-            const keel::f64 s = durElem(dVal, dVal.objectCount() == 1u ? 0u : i)->seconds;
+            const keel::f64 s = durElem(dVal, objects::count(dVal) == 1u ? 0u : i)->seconds;
             const keel::f64 k = nScalar ? kScalar : nView[i];
             secs[i] = divide ? (s / k) : (s * k);
         }
@@ -172,7 +173,7 @@ ObjectMethod makeDurCmpOp(keel::i32 mode)
         const Value &lhs = args[0];
         const Value &rhs = args[1];
         if (!lhs.isObject() || !rhs.isObject()
-            || lhs.objectClassNameRef() != "duration" || rhs.objectClassNameRef() != "duration") {
+            || objects::classNameRef(lhs) != "duration" || objects::classNameRef(rhs) != "duration") {
             outs[0] = Value::logicalScalar(mode == 1, mr);
             return;
         }
@@ -197,8 +198,8 @@ ObjectMethod makeDurCmpOp(keel::i32 mode)
                         ? Value::forDims(d, ValueType::LOGICAL, mr)
                         : Value::forDimsUninit(d, ValueType::LOGICAL, mr);
         for (keel::usize i = 0u; i < n; ++i) {
-            const keel::f64 s1 = durElem(lhs, lhs.objectCount() == 1u ? 0u : i)->seconds;
-            const keel::f64 s2 = durElem(rhs, rhs.objectCount() == 1u ? 0u : i)->seconds;
+            const keel::f64 s1 = durElem(lhs, objects::count(lhs) == 1u ? 0u : i)->seconds;
+            const keel::f64 s2 = durElem(rhs, objects::count(rhs) == 1u ? 0u : i)->seconds;
             out.logicalDataMut()[i] = cmp1(s1, s2) ? 1u : 0u;
         }
         outs[0] = keel::move(out);
@@ -229,7 +230,7 @@ void registerDurationClass(PluginContext &ctx)
     dur.propSet = [](Value &self, keel::StringRef name, const Value &val, CallContext &) -> bool {
         if (name == "Format") {
             const keel::String f = val.toString();
-            for (keel::usize i = 0u; i < self.objectCount(); ++i)
+            for (keel::usize i = 0u; i < objects::count(self); ++i)
                 if (auto *p = durElemMut(self, i))
                     p->format.assign(f.as_ref());
             return true;
@@ -253,7 +254,7 @@ void registerDurationClass(PluginContext &ctx)
     dur.methods.put(keel::String("string", clsAlloc),
                     [](Value &self, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> outs, CallContext &c) {
         auto *mr = allocOf(c);
-        const keel::usize n = self.objectCount();
+        const keel::usize n = objects::count(self);
         Value s = Value::stringArray(self.dims().rows(), self.dims().cols(), mr);
         for (keel::usize i = 0u; i < n; ++i) {
             const auto *p = durElem(self, i);
@@ -270,7 +271,7 @@ void registerDurationClass(PluginContext &ctx)
     dur.ops.put(keel::String("uminus", clsAlloc),
                 [](Value &self, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> outs, CallContext &c) {
         auto *mr = allocOf(c);
-        const keel::usize n = self.objectCount();
+        const keel::usize n = objects::count(self);
         keel::Array<keel::f64> secs(mr);
         secs.resize(n);
         const keel::StringRef fmt = durElem(self, 0u) ? durElem(self, 0u)->format.as_ref() : keel::StringRef("hh:mm:ss");
@@ -285,7 +286,7 @@ void registerDurationClass(PluginContext &ctx)
     dur.methods.put(keel::String("abs", clsAlloc),
                     [](Value &self, keel::ArrayRef<Value>, keel::usize, keel::MutArrayRef<Value> outs, CallContext &c) {
         auto *mr = allocOf(c);
-        const keel::usize n = self.objectCount();
+        const keel::usize n = objects::count(self);
         keel::Array<keel::f64> secs(mr);
         secs.resize(n);
         const keel::StringRef fmt = durElem(self, 0u) ? durElem(self, 0u)->format.as_ref() : keel::StringRef("hh:mm:ss");
@@ -537,7 +538,7 @@ Value years(const Value &x, keel::Allocator *mr) { return detail::constructDurat
 
 Value isduration(const Value &x, keel::Allocator *mr)
 {
-    return Value::logicalScalar(x.isObject() && x.objectClassNameRef() == "duration", mr);
+    return Value::logicalScalar(x.isObject() && objects::classNameRef(x) == "duration", mr);
 }
 
 } // namespace numkit::time

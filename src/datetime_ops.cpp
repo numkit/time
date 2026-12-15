@@ -2,6 +2,7 @@
 // datetime arithmetic/relational operators, between/dateshift/linspace/colon, and class registration.
 
 #include "time_internal.hpp"
+#include <numkit/value/object.hpp>
 
 namespace numkit::time::detail {
 
@@ -18,7 +19,7 @@ ObjectMethod makeDtCmpOp(keel::i32 mode)
         if (rhs.isText())
             rhs = makeDatetimeScalar(parseDateTimeString(rhs.toString(), mr), "", "", mr);
         if (!lhs.isObject() || !rhs.isObject()
-            || lhs.objectClassNameRef() != "datetime" || rhs.objectClassNameRef() != "datetime") {
+            || numkit::objects::classNameRef(lhs) != "datetime" || numkit::objects::classNameRef(rhs) != "datetime") {
             outs[0] = Value::logicalScalar(mode == 1, mr);
             return;
         }
@@ -47,8 +48,8 @@ ObjectMethod makeDtCmpOp(keel::i32 mode)
                         ? Value::forDims(d, ValueType::LOGICAL, mr)
                         : Value::forDimsUninit(d, ValueType::LOGICAL, mr);
         for (keel::usize i = 0u; i < n; ++i) {
-            const keel::f64 s1 = dtElem(lhs, lhs.objectCount() == 1u ? 0u : i)->serialDay;
-            const keel::f64 s2 = dtElem(rhs, rhs.objectCount() == 1u ? 0u : i)->serialDay;
+            const keel::f64 s1 = dtElem(lhs, numkit::objects::count(lhs) == 1u ? 0u : i)->serialDay;
+            const keel::f64 s2 = dtElem(rhs, numkit::objects::count(rhs) == 1u ? 0u : i)->serialDay;
             out.logicalDataMut()[i] = cmp1(s1, s2) ? 1u : 0u;
         }
         outs[0] = keel::move(out);
@@ -63,7 +64,7 @@ void attachDatetimeOpsAndMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
                    [](Value &self, keel::ArrayRef<Value>, keel::usize,
                       keel::MutArrayRef<Value> outs, CallContext &c) {
         auto *mr = allocOf(c);
-        const keel::usize n = self.objectCount();
+        const keel::usize n = numkit::objects::count(self);
         if (n <= 1u) {
             outs[0] = makeDurationArray(Dims(1u, 0u), keel::ArrayRef<keel::f64>{}, "hh:mm:ss", mr);
             return;
@@ -80,7 +81,7 @@ void attachDatetimeOpsAndMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
     dt.methods.put(keel::String("between", clsAlloc),
                    [](Value &self, keel::ArrayRef<Value> args, keel::usize,
                       keel::MutArrayRef<Value> outs, CallContext &c) {
-        if (args.empty() || !args[0].isObject() || args[0].objectClassNameRef() != "datetime")
+        if (args.empty() || !args[0].isObject() || numkit::objects::classNameRef(args[0]) != "datetime")
             throw Error("numkit:between:InvalidInput: Expected two datetime inputs.");
         auto *mr = allocOf(c);
         const Value &rhs = args[0];
@@ -89,8 +90,8 @@ void attachDatetimeOpsAndMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
         keel::Array<CalDurElemPayload> items(mr);
         items.resize(n);
         for (keel::usize i = 0u; i < n; ++i) {
-            const keel::f64 sd1 = dtElem(self, self.objectCount() == 1u ? 0u : i)->serialDay;
-            const keel::f64 sd2 = dtElem(rhs, rhs.objectCount() == 1u ? 0u : i)->serialDay;
+            const keel::f64 sd1 = dtElem(self, numkit::objects::count(self) == 1u ? 0u : i)->serialDay;
+            const keel::f64 sd2 = dtElem(rhs, numkit::objects::count(rhs) == 1u ? 0u : i)->serialDay;
             const keel::CivilDateTime c1 = keel::decompose_serial_day(sd1);
             const keel::CivilDateTime c2 = keel::decompose_serial_day(sd2);
             const keel::i64 months = (c2.year - c1.year) * 12 + (c2.month - c1.month);
@@ -114,7 +115,7 @@ void attachDatetimeOpsAndMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
         rule.to_ascii_lower_in_place();
         unit.to_ascii_lower_in_place();
         const bool isEnd = (rule == "end");
-        const keel::usize n = self.objectCount();
+        const keel::usize n = numkit::objects::count(self);
         keel::Array<keel::f64> sds(mr);
         sds.resize(n);
         const auto *p0 = dtElem(self, 0u);
@@ -161,7 +162,7 @@ void attachDatetimeOpsAndMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
     dt.methods.put(keel::String("linspace", clsAlloc),
                    [](Value &self, keel::ArrayRef<Value> args, keel::usize,
                       keel::MutArrayRef<Value> outs, CallContext &c) {
-        if (args.empty() || !args[0].isObject() || args[0].objectClassNameRef() != "datetime")
+        if (args.empty() || !args[0].isObject() || numkit::objects::classNameRef(args[0]) != "datetime")
             throw Error("numkit:linspace:InvalidInput: Expected datetime endpoints.");
         auto *mr = allocOf(c);
         const keel::usize nPts = (args.size() >= 2u)
@@ -191,23 +192,23 @@ void attachDatetimeOpsAndMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
         auto *mr = allocOf(c);
         const Value &lhs = args[0];
         const Value &rhs = args[1];
-        const Value &dtVal = (lhs.isObject() && lhs.objectClassNameRef() == "datetime") ? lhs : rhs;
+        const Value &dtVal = (lhs.isObject() && numkit::objects::classNameRef(lhs) == "datetime") ? lhs : rhs;
         const Value &other = (&dtVal == &lhs) ? rhs : lhs;
         const auto *p0 = dtElem(dtVal, 0u);
         const Dims d = broadcastDims(dtVal, other, "plus");
         const keel::usize n = d.numel();
         keel::Array<keel::f64> sds(mr);
         sds.resize(n);
-        if (other.isObject() && other.objectClassNameRef() == "calendarDuration") {
+        if (other.isObject() && numkit::objects::classNameRef(other) == "calendarDuration") {
             for (keel::usize i = 0u; i < n; ++i) {
-                const keel::f64 sd = dtElem(dtVal, dtVal.objectCount() == 1u ? 0u : i)->serialDay;
-                const auto *cp = calElem(other, other.objectCount() == 1u ? 0u : i);
+                const keel::f64 sd = dtElem(dtVal, numkit::objects::count(dtVal) == 1u ? 0u : i)->serialDay;
+                const auto *cp = calElem(other, numkit::objects::count(other) == 1u ? 0u : i);
                 sds[i] = addCalendarMonths(sd, cp->months, cp->days, cp->seconds);
             }
-        } else if (other.isObject() && other.objectClassNameRef() == "duration") {
+        } else if (other.isObject() && numkit::objects::classNameRef(other) == "duration") {
             for (keel::usize i = 0u; i < n; ++i) {
-                const keel::f64 sd = dtElem(dtVal, dtVal.objectCount() == 1u ? 0u : i)->serialDay;
-                const keel::f64 sec = durElem(other, other.objectCount() == 1u ? 0u : i)->seconds;
+                const keel::f64 sd = dtElem(dtVal, numkit::objects::count(dtVal) == 1u ? 0u : i)->serialDay;
+                const keel::f64 sec = durElem(other, numkit::objects::count(other) == 1u ? 0u : i)->seconds;
                 sds[i] = sd + sec / keel::kSecondsPerDay;
             }
         } else if (other.isNumeric() || other.isLogical()) {
@@ -216,7 +217,7 @@ void attachDatetimeOpsAndMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
             const keel::f64 dyScalar = otherScalar ? other.toScalar() : 0.0;
             const keel::ArrayRef<keel::f64> otherView = otherScalar ? keel::ArrayRef<keel::f64>{} : other.viewDouble(scratch);
             for (keel::usize i = 0u; i < n; ++i)
-                sds[i] = dtElem(dtVal, dtVal.objectCount() == 1u ? 0u : i)->serialDay
+                sds[i] = dtElem(dtVal, numkit::objects::count(dtVal) == 1u ? 0u : i)->serialDay
                        + (otherScalar ? dyScalar : otherView[i]);
         } else {
             throw Error(keel::format("numkit:datetime:InvalidPlusOperand: Cannot add value of type '{}' to a datetime.",
@@ -232,16 +233,16 @@ void attachDatetimeOpsAndMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
         auto *mr = allocOf(c);
         const Value &lhs = args[0];
         const Value &rhs = args[1];
-        if (!lhs.isObject() || lhs.objectClassNameRef() != "datetime")
+        if (!lhs.isObject() || numkit::objects::classNameRef(lhs) != "datetime")
             throw Error("numkit:datetime:InvalidMinus: Cannot subtract a datetime from a non-datetime.");
-        if (rhs.isObject() && rhs.objectClassNameRef() == "datetime") {
+        if (rhs.isObject() && numkit::objects::classNameRef(rhs) == "datetime") {
             const Dims d = broadcastDims(lhs, rhs, "minus");
             const keel::usize n = d.numel();
             keel::Array<keel::f64> secs(mr);
             secs.resize(n);
             for (keel::usize i = 0u; i < n; ++i) {
-                const keel::f64 sd1 = dtElem(lhs, lhs.objectCount() == 1u ? 0u : i)->serialDay;
-                const keel::f64 sd2 = dtElem(rhs, rhs.objectCount() == 1u ? 0u : i)->serialDay;
+                const keel::f64 sd1 = dtElem(lhs, numkit::objects::count(lhs) == 1u ? 0u : i)->serialDay;
+                const keel::f64 sd2 = dtElem(rhs, numkit::objects::count(rhs) == 1u ? 0u : i)->serialDay;
                 secs[i] = (sd1 - sd2) * keel::kSecondsPerDay;
             }
             outs[0] = makeDurationArray(d, secs.as_ref(), "hh:mm:ss", mr);
@@ -252,16 +253,16 @@ void attachDatetimeOpsAndMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
         const keel::usize n = d.numel();
         keel::Array<keel::f64> sds(mr);
         sds.resize(n);
-        if (rhs.isObject() && rhs.objectClassNameRef() == "calendarDuration") {
+        if (rhs.isObject() && numkit::objects::classNameRef(rhs) == "calendarDuration") {
             for (keel::usize i = 0u; i < n; ++i) {
-                const keel::f64 sd = dtElem(lhs, lhs.objectCount() == 1u ? 0u : i)->serialDay;
-                const auto *cp = calElem(rhs, rhs.objectCount() == 1u ? 0u : i);
+                const keel::f64 sd = dtElem(lhs, numkit::objects::count(lhs) == 1u ? 0u : i)->serialDay;
+                const auto *cp = calElem(rhs, numkit::objects::count(rhs) == 1u ? 0u : i);
                 sds[i] = addCalendarMonths(sd, -cp->months, -cp->days, -cp->seconds);
             }
-        } else if (rhs.isObject() && rhs.objectClassNameRef() == "duration") {
+        } else if (rhs.isObject() && numkit::objects::classNameRef(rhs) == "duration") {
             for (keel::usize i = 0u; i < n; ++i) {
-                const keel::f64 sd = dtElem(lhs, lhs.objectCount() == 1u ? 0u : i)->serialDay;
-                const keel::f64 sec = durElem(rhs, rhs.objectCount() == 1u ? 0u : i)->seconds;
+                const keel::f64 sd = dtElem(lhs, numkit::objects::count(lhs) == 1u ? 0u : i)->serialDay;
+                const keel::f64 sec = durElem(rhs, numkit::objects::count(rhs) == 1u ? 0u : i)->seconds;
                 sds[i] = sd - sec / keel::kSecondsPerDay;
             }
         } else if (rhs.isNumeric() || rhs.isLogical()) {
@@ -270,7 +271,7 @@ void attachDatetimeOpsAndMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
             const keel::f64 dyScalar = rhsScalar ? rhs.toScalar() : 0.0;
             const keel::ArrayRef<keel::f64> rhsView = rhsScalar ? keel::ArrayRef<keel::f64>{} : rhs.viewDouble(scratch);
             for (keel::usize i = 0u; i < n; ++i)
-                sds[i] = dtElem(lhs, lhs.objectCount() == 1u ? 0u : i)->serialDay
+                sds[i] = dtElem(lhs, numkit::objects::count(lhs) == 1u ? 0u : i)->serialDay
                        - (rhsScalar ? dyScalar : rhsView[i]);
         } else {
             throw Error(keel::format("numkit:datetime:InvalidMinusOperand: Cannot subtract value of type '{}' from a datetime.",
@@ -293,15 +294,15 @@ void attachDatetimeOpsAndMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
         auto *mr = allocOf(c);
         const Value &startVal = args[0];
         const Value &stopVal = (args.size() == 3u) ? args[2] : args[1];
-        if (!startVal.isObject() || startVal.objectClassNameRef() != "datetime"
-            || !stopVal.isObject() || stopVal.objectClassNameRef() != "datetime")
+        if (!startVal.isObject() || numkit::objects::classNameRef(startVal) != "datetime"
+            || !stopVal.isObject() || numkit::objects::classNameRef(stopVal) != "datetime")
             throw Error("numkit:datetime:InvalidColonEndpoints: Colon endpoints must be datetimes.");
         const keel::f64 startSd = dtElem(startVal, 0u)->serialDay;
         const keel::f64 stopSd = dtElem(stopVal, 0u)->serialDay;
         const auto *p0 = dtElem(startVal, 0u);
         keel::Array<keel::f64> sds(mr);
         constexpr keel::f64 kTol = 1e-9 / keel::kSecondsPerDay;
-        if (args.size() == 3u && args[1].isObject() && args[1].objectClassNameRef() == "calendarDuration") {
+        if (args.size() == 3u && args[1].isObject() && numkit::objects::classNameRef(args[1]) == "calendarDuration") {
             const auto *cp = calElem(args[1], 0u);
             const keel::f64 approxStep = keel::as<keel::f64>(cp->months) * 30.0
                                        + keel::as<keel::f64>(cp->days)
@@ -318,7 +319,7 @@ void attachDatetimeOpsAndMethods(BuiltinClass &dt, keel::Allocator *clsAlloc)
         } else {
             keel::f64 stepDays = 1.0;
             if (args.size() == 3u) {
-                if (args[1].isObject() && args[1].objectClassNameRef() == "duration")
+                if (args[1].isObject() && numkit::objects::classNameRef(args[1]) == "duration")
                     stepDays = durElem(args[1], 0u)->seconds / keel::kSecondsPerDay;
                 else if (args[1].isNumeric())
                     stepDays = args[1].toScalar();

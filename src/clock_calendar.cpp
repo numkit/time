@@ -4,6 +4,7 @@
 #include "time_internal.hpp"
 
 #include <keel/process.h>
+#include <numkit/value/object.hpp>
 
 namespace numkit::time {
 
@@ -315,7 +316,7 @@ void weekday(const Value &d, const Value &form, const Value &locale,
 
 Value juliandate(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
-    if (x.isObject() && x.objectClassNameRef() == "datetime") {
+    if (x.isObject() && objects::classNameRef(x) == "datetime") {
         argcheck::checkNargin(1u + opts.size(), 1u, 2u, "juliandate");
         keel::f64 offset = keel::kJulianDateFromSerial;
         if (opts.size() == 1u) {
@@ -332,7 +333,7 @@ Value juliandate(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr
                 throw Error("juliandate: invalid kind; expected 'juliandate' or 'modifiedjuliandate'",
                             0, 0, "juliandate", "", "numkit:juliandate:invalidKind");
         }
-        const keel::usize n = x.objectCount();
+        const keel::usize n = objects::count(x);
         if (n == 1u) {
             const auto *p = detail::dtElem(x, 0u);
             const keel::f64 sd = p ? p->serialDay : keel::kNaN;
@@ -429,7 +430,7 @@ Value calendar(const Value &dOrYear, const Value &month, keel::Allocator *mr)
 
 Value yyyymmdd(const Value &d, keel::Allocator *mr)
 {
-    if (!d.isObject() || d.objectClassNameRef() != "datetime")
+    if (!d.isObject() || objects::classNameRef(d) != "datetime")
         throw Error("yyyymmdd: input must be a datetime array",
                     0, 0, "yyyymmdd", "", "numkit:yyyymmdd:invalidInput");
     auto packOne = [](keel::f64 dval) -> keel::f64 {
@@ -438,7 +439,7 @@ Value yyyymmdd(const Value &d, keel::Allocator *mr)
             return keel::kNaN;
         return keel::as<keel::f64>(c.year * 10000 + c.month * 100 + c.day);
     };
-    const keel::usize n = d.objectCount();
+    const keel::usize n = objects::count(d);
     if (n == 1u) {
         const auto *p = detail::dtElem(d, 0u);
         return Value::scalar(packOne(p ? p->serialDay : keel::kNaN), mr);

@@ -186,31 +186,31 @@ struct CalDurElemPayload : NativePayload
 
 inline const DatetimeElemPayload *dtElem(const Value &v, keel::usize i = 0u)
 {
-    const ObjectState *st = v.objectStateAt(i);
+    const ObjectState *st = numkit::objects::stateAt(v, i);
     return st ? static_cast<const DatetimeElemPayload *>(st->native.get()) : nullptr;
 }
 
 inline DatetimeElemPayload *dtElemMut(Value &v, keel::usize i = 0u)
 {
-    ObjectState *st = v.objectStateMutAt(i);
+    ObjectState *st = numkit::objects::stateMutAt(v, i);
     return st ? static_cast<DatetimeElemPayload *>(st->native.get()) : nullptr;
 }
 
 inline const DurationElemPayload *durElem(const Value &v, keel::usize i = 0u)
 {
-    const ObjectState *st = v.objectStateAt(i);
+    const ObjectState *st = numkit::objects::stateAt(v, i);
     return st ? static_cast<const DurationElemPayload *>(st->native.get()) : nullptr;
 }
 
 inline DurationElemPayload *durElemMut(Value &v, keel::usize i = 0u)
 {
-    ObjectState *st = v.objectStateMutAt(i);
+    ObjectState *st = numkit::objects::stateMutAt(v, i);
     return st ? static_cast<DurationElemPayload *>(st->native.get()) : nullptr;
 }
 
 inline const CalDurElemPayload *calElem(const Value &v, keel::usize i = 0u)
 {
-    const ObjectState *st = v.objectStateAt(i);
+    const ObjectState *st = numkit::objects::stateAt(v, i);
     return st ? static_cast<const CalDurElemPayload *>(st->native.get()) : nullptr;
 }
 
@@ -228,8 +228,8 @@ inline Value makeDatetimeArray(const Dims &dims, keel::ArrayRef<keel::f64> seria
         states.push_back(keel::move(st));
     }
     if (dims.numel() == 1u && states.size() == 1u)
-        return Value::object("datetime", keel::move(states[0]), /*isHandle=*/false, mr);
-    return Value::objectArray("datetime", dims, keel::move(states), /*isHandle=*/false, mr);
+        return numkit::objects::create("datetime", keel::move(states[0]), /*isHandle=*/false, mr);
+    return numkit::objects::createArray("datetime", dims, keel::move(states), /*isHandle=*/false, mr);
 }
 
 inline Value makeDatetimeScalar(keel::f64 sd, keel::StringRef fmt, keel::StringRef tz,
@@ -251,8 +251,8 @@ inline Value makeDurationArray(const Dims &dims, keel::ArrayRef<keel::f64> secs,
         states.push_back(keel::move(st));
     }
     if (dims.numel() == 1u && states.size() == 1u)
-        return Value::object("duration", keel::move(states[0]), /*isHandle=*/false, mr);
-    return Value::objectArray("duration", dims, keel::move(states), /*isHandle=*/false, mr);
+        return numkit::objects::create("duration", keel::move(states[0]), /*isHandle=*/false, mr);
+    return numkit::objects::createArray("duration", dims, keel::move(states), /*isHandle=*/false, mr);
 }
 
 inline Value makeDurationScalar(keel::f64 sec, keel::StringRef fmt, keel::Allocator *mr)
@@ -273,8 +273,8 @@ inline Value makeCalDurArray(const Dims &dims, keel::ArrayRef<CalDurElemPayload>
         states.push_back(keel::move(st));
     }
     if (dims.numel() == 1u && states.size() == 1u)
-        return Value::object("calendarDuration", keel::move(states[0]), /*isHandle=*/false, mr);
-    return Value::objectArray("calendarDuration", dims, keel::move(states), /*isHandle=*/false, mr);
+        return numkit::objects::create("calendarDuration", keel::move(states[0]), /*isHandle=*/false, mr);
+    return numkit::objects::createArray("calendarDuration", dims, keel::move(states), /*isHandle=*/false, mr);
 }
 
 inline keel::String formatDurationElem(keel::f64 sec, keel::StringRef fmt)
@@ -333,8 +333,8 @@ inline keel::String formatCalDurElem(const CalDurElemPayload &cd)
 
 inline Dims broadcastDims(const Value &a, const Value &b, const char *fnName)
 {
-    const keel::usize na = a.isObject() ? a.objectCount() : a.numel();
-    const keel::usize nb = b.isObject() ? b.objectCount() : b.numel();
+    const keel::usize na = a.isObject() ? numkit::objects::count(a) : a.numel();
+    const keel::usize nb = b.isObject() ? numkit::objects::count(b) : b.numel();
     if (na == 1u)
         return b.dims();
     if (nb == 1u)

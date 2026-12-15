@@ -2,6 +2,7 @@
 // Global date/time component accessors (year, month, day, hour, minute, second, ymd, hms).
 
 #include "time_internal.hpp"
+#include <numkit/value/object.hpp>
 
 namespace numkit::time {
 
@@ -10,9 +11,9 @@ namespace {
 bool extractSerialDays(const Value &t, const Value &fmtOpt, const char *fnName,
                        Dims &outDims, keel::Array<keel::f64> &outSerials, keel::Allocator *alloc)
 {
-    if (t.isObject() && t.objectClassNameRef() == "datetime") {
+    if (t.isObject() && objects::classNameRef(t) == "datetime") {
         outDims = t.dims();
-        const keel::usize n = t.objectCount();
+        const keel::usize n = objects::count(t);
         outSerials.resize(n);
         for (keel::usize i = 0u; i < n; ++i) {
             const auto *p = detail::dtElem(t, i);
@@ -169,7 +170,7 @@ keel::String requireKindText(const Value &opt, const char *fnName, keel::Allocat
 Value year(const Value &t, const Value &opt, keel::Allocator *mr)
 {
     bool gregorian = false;
-    if (t.isObject() && t.objectClassNameRef() == "datetime" && !opt.isUnset()) {
+    if (t.isObject() && objects::classNameRef(t) == "datetime" && !opt.isUnset()) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const keel::String k = requireKindText(opt, "year", scratch.allocator());
         if (k == "gregorian")
@@ -186,7 +187,7 @@ Value year(const Value &t, const Value &opt, keel::Allocator *mr)
 
 Value month(const Value &t, const Value &opt, keel::Allocator *mr)
 {
-    if (t.isObject() && t.objectClassNameRef() == "datetime" && !opt.isUnset()) {
+    if (t.isObject() && objects::classNameRef(t) == "datetime" && !opt.isUnset()) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::Allocator *salloc = scratch.allocator();
         const keel::String k = requireKindText(opt, "month", salloc);
@@ -209,7 +210,7 @@ Value day(const Value &t, const Value &opt, keel::Allocator *mr)
 {
     enum class DayKind { DayOfMonth, DayOfYear, DayOfWeek, IsoDayOfWeek };
     DayKind kind = DayKind::DayOfMonth;
-    if (t.isObject() && t.objectClassNameRef() == "datetime" && !opt.isUnset()) {
+    if (t.isObject() && objects::classNameRef(t) == "datetime" && !opt.isUnset()) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::Allocator *salloc = scratch.allocator();
         const keel::String k = requireKindText(opt, "day", salloc);
@@ -263,7 +264,7 @@ Value minute(const Value &t, const Value &opt, keel::Allocator *mr)
 Value second(const Value &t, const Value &opt, keel::Allocator *mr)
 {
     bool secondOfDay = false;
-    if (t.isObject() && t.objectClassNameRef() == "datetime" && !opt.isUnset()) {
+    if (t.isObject() && objects::classNameRef(t) == "datetime" && !opt.isUnset()) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const keel::String k = requireKindText(opt, "second", scratch.allocator());
         if (k == "secondofday")
@@ -281,7 +282,7 @@ Value second(const Value &t, const Value &opt, keel::Allocator *mr)
 
 void ymd(const Value &t, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    if (!t.isObject() || t.objectClassNameRef() != "datetime")
+    if (!t.isObject() || objects::classNameRef(t) != "datetime")
         throw Error("ymd: input must be a datetime array",
                     0, 0, "ymd", "", "numkit:ymd:invalidInput");
     if (outs.empty())
@@ -297,14 +298,14 @@ void hms(const Value &t, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
     if (outs.empty())
         return;
     argcheck::checkNargout(outs.size(), 3u, "hms");
-    if (t.isObject() && t.objectClassNameRef() == "datetime") {
+    if (t.isObject() && objects::classNameRef(t) == "datetime") {
         outs[0] = detail::extractDatetimeComponent(t, 3, mr);
         if (outs.size() >= 2u) outs[1] = detail::extractDatetimeComponent(t, 4, mr);
         if (outs.size() >= 3u) outs[2] = detail::extractDatetimeComponent(t, 5, mr);
         return;
     }
-    if (t.isObject() && t.objectClassNameRef() == "duration") {
-        const keel::usize n = t.objectCount();
+    if (t.isObject() && objects::classNameRef(t) == "duration") {
+        const keel::usize n = objects::count(t);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::Allocator *salloc = scratch.allocator();
         keel::Array<keel::f64> hv(salloc), mv(salloc), sv(salloc);

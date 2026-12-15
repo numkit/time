@@ -4,6 +4,7 @@
 #include "time_internal.hpp"
 
 #include <numkit/value/dims_args.hpp>
+#include <numkit/value/object.hpp>
 
 namespace numkit::time {
 
@@ -156,8 +157,8 @@ Value datetime(keel::ArrayRef<Value> args, keel::Allocator *mr)
     if (nPos == 0u)
         return detail::makeDatetimeScalar(detail::nowSerialDay(), fmt.as_ref(), tz.as_ref(), mr);
 
-    if (nPos == 1u && args[0].isObject() && args[0].objectClassNameRef() == "datetime") {
-        const keel::usize n = args[0].objectCount();
+    if (nPos == 1u && args[0].isObject() && objects::classNameRef(args[0]) == "datetime") {
+        const keel::usize n = objects::count(args[0]);
         keel::Array<keel::f64> sds(mr);
         sds.resize(n);
         keel::String f0 = fmt.clone();
@@ -348,14 +349,14 @@ Value NaT(keel::ArrayRef<Value> args, keel::Allocator *mr)
 
 Value isdatetime(const Value &x, keel::Allocator *mr)
 {
-    return Value::logicalScalar(x.isObject() && x.objectClassNameRef() == "datetime", mr);
+    return Value::logicalScalar(x.isObject() && objects::classNameRef(x) == "datetime", mr);
 }
 
 Value isnat(const Value &x, keel::Allocator *mr)
 {
-    if (!x.isObject() || x.objectClassNameRef() != "datetime")
+    if (!x.isObject() || objects::classNameRef(x) != "datetime")
         return Value::logicalScalar(false, mr);
-    const keel::usize n = x.objectCount();
+    const keel::usize n = objects::count(x);
     if (n == 1u) {
         const auto *p = detail::dtElem(x, 0u);
         return Value::logicalScalar(!p || !keel::is_finite(p->serialDay), mr);

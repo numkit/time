@@ -2,6 +2,7 @@
 // datetime properties, component accessors, and conversion methods.
 
 #include "time_internal.hpp"
+#include <numkit/value/object.hpp>
 
 namespace numkit::time::detail {
 
@@ -9,7 +10,7 @@ namespace {
 
 Value extractSerialValues(const Value &self, keel::f64 (*xform)(keel::f64), keel::Allocator *mr)
 {
-    const keel::usize n = self.objectCount();
+    const keel::usize n = numkit::objects::count(self);
     if (n == 1u) {
         const auto *p = dtElem(self, 0u);
         const keel::f64 sd = p ? p->serialDay : keel::kNaN;
@@ -35,7 +36,7 @@ keel::f64 toExcel(keel::f64 sd) { return sd - keel::kExcelSerialOffset; }
 
 bool hasNonZeroTime(const Value &self)
 {
-    for (keel::usize i = 0u; i < self.objectCount(); ++i) {
+    for (keel::usize i = 0u; i < numkit::objects::count(self); ++i) {
         const auto *p = dtElem(self, i);
         if (!p)
             continue;
@@ -48,7 +49,7 @@ bool hasNonZeroTime(const Value &self)
 
 Value extractDatetimeComponent(const Value &self, keel::i32 comp, keel::Allocator *mr)
 {
-    const keel::usize n = self.objectCount();
+    const keel::usize n = numkit::objects::count(self);
     auto compOf = [&](keel::f64 sd) -> keel::f64 {
         const keel::CivilDateTime c = keel::decompose_serial_day(sd);
         if (c.is_nat)
@@ -81,7 +82,7 @@ Value extractDatetimeComponent(const Value &self, keel::i32 comp, keel::Allocato
 
 void mutateDatetimeComponent(Value &self, keel::i32 comp, const Value &val)
 {
-    const keel::usize n = self.objectCount();
+    const keel::usize n = numkit::objects::count(self);
     const keel::usize nv = val.numel();
     if (nv != 1u && nv != n)
         throw Error("numkit:datetime:SizeMismatch: Assigned value must be a scalar or match the datetime array size.");
@@ -116,7 +117,7 @@ void mutateDatetimeComponent(Value &self, keel::i32 comp, const Value &val)
 
 Value formatDatetimeCharMatrix(const Value &self, keel::StringRef overrideFmt, keel::Allocator *mr)
 {
-    const keel::usize n = self.objectCount();
+    const keel::usize n = numkit::objects::count(self);
     const bool anyTime = hasNonZeroTime(self);
     if (n <= 1u) {
         const auto *p = dtElem(self, 0u);
@@ -185,14 +186,14 @@ void attachDatetimeCtorAndProps(BuiltinClass &dt, keel::Allocator *clsAlloc)
         if (name == "Second") { mutateDatetimeComponent(self, 5, val); return true; }
         if (name == "Format") {
             const keel::String f = val.toString();
-            for (keel::usize i = 0u; i < self.objectCount(); ++i)
+            for (keel::usize i = 0u; i < numkit::objects::count(self); ++i)
                 if (auto *p = dtElemMut(self, i))
                     p->format.assign(f.as_ref());
             return true;
         }
         if (name == "TimeZone") {
             const keel::String tz = val.toString();
-            for (keel::usize i = 0u; i < self.objectCount(); ++i)
+            for (keel::usize i = 0u; i < numkit::objects::count(self); ++i)
                 if (auto *p = dtElemMut(self, i))
                     p->timeZone.assign(tz.as_ref());
             return true;
@@ -269,7 +270,7 @@ void attachDatetimeCtorAndProps(BuiltinClass &dt, keel::Allocator *clsAlloc)
                    [](Value &self, keel::ArrayRef<Value>, keel::usize nargout,
                       keel::MutArrayRef<Value> outs, CallContext &c) {
         auto *mr = allocOf(c);
-        const keel::usize n = self.objectCount();
+        const keel::usize n = numkit::objects::count(self);
         Value dv = Value::matrix(n, 6u, ValueType::DOUBLE, mr);
         keel::f64 *dst = dv.doubleDataMut();
         for (keel::usize i = 0u; i < n; ++i) {
@@ -326,7 +327,7 @@ void attachDatetimeCtorAndProps(BuiltinClass &dt, keel::Allocator *clsAlloc)
                    [](Value &self, keel::ArrayRef<Value> args, keel::usize,
                       keel::MutArrayRef<Value> outs, CallContext &c) {
         auto *mr = allocOf(c);
-        const keel::usize n = self.objectCount();
+        const keel::usize n = numkit::objects::count(self);
         const bool anyTime = hasNonZeroTime(self);
         const keel::String overrideFmt = (!args.empty() && args[0].isText())
                                              ? args[0].toString(mr)
@@ -344,7 +345,7 @@ void attachDatetimeCtorAndProps(BuiltinClass &dt, keel::Allocator *clsAlloc)
                    [](Value &self, keel::ArrayRef<Value> args, keel::usize,
                       keel::MutArrayRef<Value> outs, CallContext &c) {
         auto *mr = allocOf(c);
-        const keel::usize n = self.objectCount();
+        const keel::usize n = numkit::objects::count(self);
         const bool anyTime = hasNonZeroTime(self);
         const keel::String overrideFmt = (!args.empty() && args[0].isText())
                                              ? args[0].toString(mr)

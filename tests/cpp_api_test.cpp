@@ -5,6 +5,7 @@
 #include <numkit/time.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/subscripts.hpp>
+#include <numkit/value/object.hpp>
 
 #include <keel/array.h>
 #include <keel/core.h>
@@ -176,7 +177,7 @@ TEST(TimeCppApiTest, DatetimeDurationAndCalDurCppAndLiteContext)
     Value linArgs[3] = {dt1, dtNext, Value::scalar(4.0)};
     Value linOut;
     ctx.invoke("", "linspace", keel::ArrayRef<Value>(linArgs, 3u), 1u, keel::MutArrayRef<Value>(&linOut, 1u));
-    EXPECT_EQ(linOut.objectCount(), 4u);
+    EXPECT_EQ(numkit::objects::count(linOut), 4u);
 
     Value natArgs[2] = {Value::scalar(1.0), Value::scalar(2.0)};
     const Value nats = nkt::NaT(keel::ArrayRef<Value>(natArgs, 2u));
