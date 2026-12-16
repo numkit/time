@@ -11,7 +11,7 @@ namespace numkit::time {
 
 namespace {
 
-bool extractSerialDays(const Value &t, const Value &fmtOpt, const char *fnName,
+bool extractSerialDays(const Value &t, const Value &fmtOpt, keel::StringRef fnName,
                        Dims &outDims, keel::Array<keel::f64> &outSerials, keel::Allocator *alloc)
 {
     if (t.isObject() && objects::classNameRef(t) == "datetime") {
@@ -53,7 +53,7 @@ bool extractSerialDays(const Value &t, const Value &fmtOpt, const char *fnName,
             } else {
                 outDims = Dims(R, 1u);
                 outSerials.resize(R);
-                const char *cd = t.data<char>();
+                const keel::ArrayRef<char> cd = t.span<char>();
                 for (keel::usize r = 0u; r < R; ++r) {
                     keel::String rowStr(alloc);
                     rowStr.resize(C, ' ');
@@ -108,7 +108,7 @@ Value buildDoubleOutput(const Dims &d, keel::ArrayRef<keel::f64> vals, keel::All
 }
 
 template <typename F>
-Value evalNumericComponent(const Value &t, const Value &opt, const char *fnName,
+Value evalNumericComponent(const Value &t, const Value &opt, keel::StringRef fnName,
                            bool rejectOptOnDatetime, keel::Allocator *mr, F &&evalCivil)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -158,7 +158,7 @@ Value buildNameCell(const Dims &d, keel::ArrayRef<keel::f64> serials,
     return out;
 }
 
-keel::String requireKindText(const Value &opt, const char *fnName, keel::Allocator *alloc)
+keel::String requireKindText(const Value &opt, keel::StringRef fnName, keel::Allocator *alloc)
 {
     if (!opt.isText())
         throw Error(keel::format("{}: kind flag must be text", fnName).c_str(),

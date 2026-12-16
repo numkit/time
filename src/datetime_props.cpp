@@ -151,7 +151,7 @@ Value formatDatetimeCharMatrix(const Value &self, keel::StringRef overrideFmt, k
 
 void attachDatetimeCtorAndProps(BuiltinClass &dt, keel::Allocator *clsAlloc)
 {
-    for (const char *pn : {"Format", "TimeZone", "Year", "Month", "Day", "Hour", "Minute", "Second"})
+    for (const keel::StringRef pn : {keel::StringRef("Format"), keel::StringRef("TimeZone"), keel::StringRef("Year"), keel::StringRef("Month"), keel::StringRef("Day"), keel::StringRef("Hour"), keel::StringRef("Minute"), keel::StringRef("Second")})
         dt.propNames.push_back(keel::String(pn, clsAlloc));
 
     dt.construct = [](keel::ArrayRef<Value> args, CallContext &c) -> Value {
@@ -204,7 +204,7 @@ void attachDatetimeCtorAndProps(BuiltinClass &dt, keel::Allocator *clsAlloc)
         return false;
     };
 
-    auto addGlobalCompMethod = [&](const char *mname, Value (*fn)(const Value &, const Value &, keel::Allocator *)) {
+    auto addGlobalCompMethod = [&](keel::StringRef mname, Value (*fn)(const Value &, const Value &, keel::Allocator *)) {
         dt.methods.put(keel::String(mname, clsAlloc),
                        [fn, mname](Value &self, keel::ArrayRef<Value> args, keel::usize nargout,
                                    keel::MutArrayRef<Value> outs, CallContext &c) {
@@ -244,7 +244,7 @@ void attachDatetimeCtorAndProps(BuiltinClass &dt, keel::Allocator *clsAlloc)
         hms(self, keel::MutArrayRef<Value>(outs.data(), nOut), allocOf(c));
     });
 
-    auto addSerialMethod = [&](const char *mname, keel::f64 (*xform)(keel::f64)) {
+    auto addSerialMethod = [&](keel::StringRef mname, keel::f64 (*xform)(keel::f64)) {
         dt.methods.put(keel::String(mname, clsAlloc),
                        [xform](Value &self, keel::ArrayRef<Value>, keel::usize,
                                keel::MutArrayRef<Value> outs, CallContext &c) {

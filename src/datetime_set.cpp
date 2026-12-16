@@ -9,7 +9,7 @@ namespace numkit::time::detail {
 
 namespace {
 
-void addDtMinMaxMethod(BuiltinClass &dt, keel::Allocator *clsAlloc, const char *mname, bool isMax)
+void addDtMinMaxMethod(BuiltinClass &dt, keel::Allocator *clsAlloc, keel::StringRef mname, bool isMax)
 {
     dt.methods.put(keel::String(mname, clsAlloc),
                    [isMax](Value &self, keel::ArrayRef<Value>, keel::usize nargout,

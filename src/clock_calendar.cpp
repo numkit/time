@@ -12,7 +12,7 @@ namespace numkit::time {
 namespace {
 
 Value shiftDateScale(const Value &x, keel::ArrayRef<Value> opts,
-                     keel::f64 offset, const char *fnName,
+                     keel::f64 offset, keel::StringRef fnName,
                      keel::Allocator *mr)
 {
     argcheck::checkNargin(1u + opts.size(), 1u, 6u, fnName);

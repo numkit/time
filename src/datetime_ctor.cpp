@@ -74,56 +74,56 @@ keel::f64 parseDateTimeString(keel::StringRef raw, keel::Allocator *mr, keel::St
         return serialFromCivilDt(*res);
 
     // Fallback for single-digit Y-M-D or HH:MM without seconds
-    const keel::String s = keel::String::from(trimmed, scratch.allocator());
-    auto skipWs = [](const char *&p) {
-        while (*p && keel::is_ascii_space(*p)) ++p;
+    auto skipWs = [](keel::StringRef &s) {
+        while (!s.empty() && keel::is_ascii_space(s.front())) s.remove_prefix(1u);
     };
-    auto readInt = [&](const char *&p, keel::i32 &out) -> bool {
-        skipWs(p);
-        const char *q = p;
-        if (*q == '+' || *q == '-') ++q;
-        const char *dstart = q;
-        while (*q && keel::is_ascii_digit(*q)) ++q;
-        if (q == dstart) return false;
-        const auto parsed = keel::parse_i64(keel::StringRef(p, keel::as<keel::usize>(q - p)));
+    auto readInt = [&](keel::StringRef &s, keel::i32 &out) -> bool {
+        skipWs(s);
+        keel::usize idx = 0u;
+        if (idx < s.size() && (s[idx] == '+' || s[idx] == '-')) ++idx;
+        const keel::usize dstart = idx;
+        while (idx < s.size() && keel::is_ascii_digit(s[idx])) ++idx;
+        if (idx == dstart) return false;
+        const auto parsed = keel::parse_i64(s.substr(0u, idx));
         if (!parsed.is_ok()) return false;
         out = keel::as<keel::i32>(parsed.value());
-        p = q;
+        s.remove_prefix(idx);
         return true;
     };
-    auto readChar = [&](const char *&p, char &out) -> bool {
-        skipWs(p);
-        if (!*p) return false;
-        out = *p++;
+    auto readChar = [&](keel::StringRef &s, char &out) -> bool {
+        skipWs(s);
+        if (s.empty()) return false;
+        out = s.front();
+        s.remove_prefix(1u);
         return true;
     };
-    auto readDouble = [&](const char *&p, keel::f64 &out) -> bool {
-        skipWs(p);
-        const char *q = p;
-        if (*q == '+' || *q == '-') ++q;
-        const char *dstart = q;
-        while (*q && keel::is_ascii_digit(*q)) ++q;
-        if (*q == '.') {
-            ++q;
-            while (*q && keel::is_ascii_digit(*q)) ++q;
+    auto readDouble = [&](keel::StringRef &s, keel::f64 &out) -> bool {
+        skipWs(s);
+        keel::usize idx = 0u;
+        if (idx < s.size() && (s[idx] == '+' || s[idx] == '-')) ++idx;
+        const keel::usize dstart = idx;
+        while (idx < s.size() && keel::is_ascii_digit(s[idx])) ++idx;
+        if (idx < s.size() && s[idx] == '.') {
+            ++idx;
+            while (idx < s.size() && keel::is_ascii_digit(s[idx])) ++idx;
         }
-        if (q == dstart || (q == dstart + 1 && *dstart == '.')) return false;
-        const auto parsed = keel::parse_f64(keel::StringRef(p, keel::as<keel::usize>(q - p)));
+        if (idx == dstart || (idx == dstart + 1u && s[dstart] == '.')) return false;
+        const auto parsed = keel::parse_f64(s.substr(0u, idx));
         if (!parsed.is_ok()) return false;
         out = parsed.value();
-        p = q;
+        s.remove_prefix(idx);
         return true;
     };
 
     keel::i32 y = 0, m = 0, d = 0, hh = 0, mi = 0;
     keel::f64 sec = 0.0;
     char sep1 = 0, sep2 = 0;
-    const char *p = s.c_str();
+    keel::StringRef p = trimmed;
     if (readInt(p, y) && readChar(p, sep1) && readInt(p, m) && readChar(p, sep2) && readInt(p, d)
         && (sep1 == '-' || sep1 == '/') && sep1 == sep2 && y >= 1000) {
         skipWs(p);
-        if (*p != '\0') {
-            if (*p == 'T' || *p == 't') ++p;
+        if (!p.empty()) {
+            if (p.front() == 'T' || p.front() == 't') p.remove_prefix(1u);
             char c1 = 0, c2 = 0;
             if (readInt(p, hh) && readChar(p, c1) && readInt(p, mi)) {
                 if (readChar(p, c2))
@@ -225,7 +225,7 @@ Value datetime(keel::ArrayRef<Value> args, keel::Allocator *mr)
             }
             keel::Array<keel::f64> sds(mr);
             sds.resize(R);
-            const char *cd = args[0].data<char>();
+            const keel::ArrayRef<char> cd = args[0].span<char>();
             for (keel::usize r = 0u; r < R; ++r) {
                 keel::String rowStr(mr);
                 rowStr.resize(C, ' ');

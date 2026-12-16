@@ -11,7 +11,7 @@ namespace numkit::time {
 namespace detail {
 
 Value constructCalDurFromUnit(const Value &x, keel::i64 monthMult, keel::i64 dayMult,
-                              const char *fnName, keel::Allocator *mr)
+                              keel::StringRef fnName, keel::Allocator *mr)
 {
     if (x.isObject() && objects::classNameRef(x) == "calendarDuration") {
         const keel::usize n = objects::count(x);
@@ -145,7 +145,7 @@ void registerCalDurClass(PluginContext &ctx)
     cal.construct = [](keel::ArrayRef<Value> args, CallContext &c) -> Value {
         return calendarDuration(args, allocOf(c));
     };
-    auto addCalMethod = [&](const char *mname, keel::i64 mm, keel::i64 dm) {
+    auto addCalMethod = [&](keel::StringRef mname, keel::i64 mm, keel::i64 dm) {
         cal.methods.put(keel::String(mname, clsAlloc),
                         [mm, dm, mname](Value &self, keel::ArrayRef<Value>, keel::usize,
                                         keel::MutArrayRef<Value> outs, CallContext &c) {

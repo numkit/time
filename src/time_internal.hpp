@@ -331,7 +331,7 @@ inline keel::String formatCalDurElem(const CalDurElemPayload &cd)
     return os;
 }
 
-inline Dims broadcastDims(const Value &a, const Value &b, const char *fnName)
+inline Dims broadcastDims(const Value &a, const Value &b, keel::StringRef fnName)
 {
     const keel::usize na = a.isObject() ? numkit::objects::count(a) : a.numel();
     const keel::usize nb = b.isObject() ? numkit::objects::count(b) : b.numel();
@@ -345,7 +345,7 @@ inline Dims broadcastDims(const Value &a, const Value &b, const char *fnName)
         keel::format("numkit:{}:DimMismatch: Arrays have incompatible sizes for this operation.", fnName).c_str());
 }
 
-inline Dims resolveBroadcastDims(keel::ArrayRef<Value> args, keel::usize nPos, const char *fnName)
+inline Dims resolveBroadcastDims(keel::ArrayRef<Value> args, keel::usize nPos, keel::StringRef fnName)
 {
     Dims d(1u, 1u);
     for (keel::usize k = 0u; k < nPos; ++k) {
@@ -370,10 +370,10 @@ void mutateDatetimeComponent(Value &self, keel::i32 comp, const Value &val);
 Value formatDatetimeCharMatrix(const Value &self, keel::StringRef overrideFmt, keel::Allocator *mr);
 
 Value constructDurationFromUnit(const Value &x, keel::f64 scaleSeconds,
-                                const char *defaultFmt, const char *fnName,
+                                keel::StringRef defaultFmt, keel::StringRef fnName,
                                 keel::Allocator *mr);
 Value constructCalDurFromUnit(const Value &x, keel::i64 monthMult, keel::i64 dayMult,
-                              const char *fnName, keel::Allocator *mr);
+                              keel::StringRef fnName, keel::Allocator *mr);
 
 void attachDatetimeCtorAndProps(BuiltinClass &dt, keel::Allocator *clsAlloc);
 void attachDatetimeSetMethods(BuiltinClass &dt, keel::Allocator *clsAlloc);

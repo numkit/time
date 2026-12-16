@@ -12,7 +12,7 @@ namespace numkit::time {
 namespace detail {
 
 Value constructDurationFromUnit(const Value &x, keel::f64 scaleSeconds,
-                                const char *defaultFmt, const char *fnName,
+                                keel::StringRef defaultFmt, keel::StringRef fnName,
                                 keel::Allocator *mr)
 {
     if (x.isObject() && objects::classNameRef(x) == "duration") {
@@ -46,7 +46,7 @@ Value constructDurationFromUnit(const Value &x, keel::f64 scaleSeconds,
 
 namespace {
 
-void addDurUnitMethod(BuiltinClass &dur, keel::Allocator *clsAlloc, const char *mname, keel::f64 scale)
+void addDurUnitMethod(BuiltinClass &dur, keel::Allocator *clsAlloc, keel::StringRef mname, keel::f64 scale)
 {
     dur.methods.put(keel::String(mname, clsAlloc),
                     [scale, mname](Value &self, keel::ArrayRef<Value>, keel::usize,
@@ -55,7 +55,7 @@ void addDurUnitMethod(BuiltinClass &dur, keel::Allocator *clsAlloc, const char *
     });
 }
 
-void addDurMinMaxMethod(BuiltinClass &dur, keel::Allocator *clsAlloc, const char *mname, bool isMax)
+void addDurMinMaxMethod(BuiltinClass &dur, keel::Allocator *clsAlloc, keel::StringRef mname, bool isMax)
 {
     dur.methods.put(keel::String(mname, clsAlloc),
                     [isMax](Value &self, keel::ArrayRef<Value>, keel::usize nargout,
@@ -459,7 +459,7 @@ Value duration(keel::ArrayRef<Value> args, keel::Allocator *mr)
             }
             keel::Array<keel::f64> secs(mr);
             secs.resize(R);
-            const char *cd = args[0].data<char>();
+            const keel::ArrayRef<char> cd = args[0].span<char>();
             for (keel::usize r = 0u; r < R; ++r) {
                 keel::String rowStr(mr);
                 rowStr.resize(C, ' ');
